@@ -9651,6 +9651,117 @@
   }
   '''
 # ---
+# name: test_set_program_days_without_period
+  '''
+  [client >]
+  Intent: ModelAndVersionRequest (02)
+  Payload: {
+    "id": 1,
+    "jsonrpc": "2.0",
+    "method": "tunnelSip",
+    "params": {
+      "data": "02",
+      "length": 1
+    }
+  }
+  
+  [server <]
+  Payload: {
+    "jsonrpc": "2.0",
+    "result": {
+      "data": "8200050103"
+    },
+    "id": 1
+  }
+  
+  [client >]
+  Intent: RetrieveScheduleRequest (200010)
+  Payload: {
+    "id": 2,
+    "jsonrpc": "2.0",
+    "method": "tunnelSip",
+    "params": {
+      "data": "200010",
+      "length": 3
+    }
+  }
+  
+  [server <]
+  Payload: {
+    "jsonrpc": "2.0",
+    "result": {
+      "data": "A000107F0000006402"
+    },
+    "id": 2
+  }
+  
+  [client >]
+  Intent: SetScheduleRequest (2100107F0100006403)
+  Payload: {
+    "id": 3,
+    "jsonrpc": "2.0",
+    "method": "tunnelSip",
+    "params": {
+      "data": "2100107F0100006403",
+      "length": 9
+    }
+  }
+  
+  [server <]
+  Payload: {
+    "jsonrpc": "2.0",
+    "result": {
+      "data": "0121"
+    },
+    "id": 3
+  }
+  
+  [client >]
+  Intent: RetrieveScheduleRequest (200010)
+  Payload: {
+    "id": 4,
+    "jsonrpc": "2.0",
+    "method": "tunnelSip",
+    "params": {
+      "data": "200010",
+      "length": 3
+    }
+  }
+  
+  [server <]
+  Payload: {
+    "jsonrpc": "2.0",
+    "result": {
+      "data": "A000107F0000006402"
+    },
+    "id": 4
+  }
+  '''
+# ---
+# name: test_set_program_invalid[ESP_BAT_BT-set_program_start_times-args3-not supported]
+  '''
+  [client >]
+  Intent: ModelAndVersionRequest (02)
+  Payload: {
+    "id": 1,
+    "jsonrpc": "2.0",
+    "method": "tunnelSip",
+    "params": {
+      "data": "02",
+      "length": 1
+    }
+  }
+  
+  [server <]
+  Payload: {
+    "jsonrpc": "2.0",
+    "result": {
+      "data": "82000B0103"
+    },
+    "id": 1
+  }
+  '''
+# ---
 # name: test_set_program_invalid[ESP_ME3-set_program_start_times-args0-not supported]
   '''
   [client >]
@@ -9675,7 +9786,31 @@
   }
   '''
 # ---
-# name: test_set_program_invalid[ESP_TM2-set_program_days-args2-Program -1]
+# name: test_set_program_invalid[ESP_RZXe2-set_program_days-args2-not supported]
+  '''
+  [client >]
+  Intent: ModelAndVersionRequest (02)
+  Payload: {
+    "id": 1,
+    "jsonrpc": "2.0",
+    "method": "tunnelSip",
+    "params": {
+      "data": "02",
+      "length": 1
+    }
+  }
+  
+  [server <]
+  Payload: {
+    "jsonrpc": "2.0",
+    "result": {
+      "data": "8201030103"
+    },
+    "id": 1
+  }
+  '''
+# ---
+# name: test_set_program_invalid[ESP_TM2-set_program_days-args7-Program -1]
   '''
   [client >]
   Intent: ModelAndVersionRequest (02)
@@ -9699,7 +9834,7 @@
   }
   '''
 # ---
-# name: test_set_program_invalid[ESP_TM2-set_program_start_times-args1-Program 3]
+# name: test_set_program_invalid[ESP_TM2-set_program_start_times-args5-Program 3]
   '''
   [client >]
   Intent: ModelAndVersionRequest (02)
@@ -9723,7 +9858,7 @@
   }
   '''
 # ---
-# name: test_set_program_invalid[ESP_TM2-set_program_zone_duration-args3-Program 3]
+# name: test_set_program_invalid[ESP_TM2-set_program_start_times-args6-limit of 4]
   '''
   [client >]
   Intent: ModelAndVersionRequest (02)
@@ -9747,7 +9882,7 @@
   }
   '''
 # ---
-# name: test_set_program_invalid[ESP_TM2-set_program_zone_duration-args4-Zone 0]
+# name: test_set_program_invalid[ESP_TM2-set_program_zone_duration-args10-Zone 13]
   '''
   [client >]
   Intent: ModelAndVersionRequest (02)
@@ -9771,7 +9906,7 @@
   }
   '''
 # ---
-# name: test_set_program_invalid[ESP_TM2-set_program_zone_duration-args5-Zone 13]
+# name: test_set_program_invalid[ESP_TM2-set_program_zone_duration-args11-360-minute limit]
   '''
   [client >]
   Intent: ModelAndVersionRequest (02)
@@ -9795,7 +9930,7 @@
   }
   '''
 # ---
-# name: test_set_program_invalid[ESP_TM2-set_program_zone_duration-args6-360-minute limit]
+# name: test_set_program_invalid[ESP_TM2-set_program_zone_duration-args12-negative]
   '''
   [client >]
   Intent: ModelAndVersionRequest (02)
@@ -9819,7 +9954,7 @@
   }
   '''
 # ---
-# name: test_set_program_start_times
+# name: test_set_program_invalid[ESP_TM2-set_program_zone_duration-args8-Program 3]
   '''
   [client >]
   Intent: ModelAndVersionRequest (02)
@@ -9841,16 +9976,112 @@
     },
     "id": 1
   }
+  '''
+# ---
+# name: test_set_program_invalid[ESP_TM2-set_program_zone_duration-args9-Zone 0]
+  '''
+  [client >]
+  Intent: ModelAndVersionRequest (02)
+  Payload: {
+    "id": 1,
+    "jsonrpc": "2.0",
+    "method": "tunnelSip",
+    "params": {
+      "data": "02",
+      "length": 1
+    }
+  }
+  
+  [server <]
+  Payload: {
+    "jsonrpc": "2.0",
+    "result": {
+      "data": "8200050103"
+    },
+    "id": 1
+  }
+  '''
+# ---
+# name: test_set_program_invalid[ST8X_WF2-set_program_start_times-args1-not supported]
+  '''
+  [client >]
+  Intent: ModelAndVersionRequest (02)
+  Payload: {
+    "id": 1,
+    "jsonrpc": "2.0",
+    "method": "tunnelSip",
+    "params": {
+      "data": "02",
+      "length": 1
+    }
+  }
+  
+  [server <]
+  Payload: {
+    "jsonrpc": "2.0",
+    "result": {
+      "data": "8200080103"
+    },
+    "id": 1
+  }
+  '''
+# ---
+# name: test_set_program_invalid[TBOS_BT-set_program_zone_duration-args4-not supported]
+  '''
+  [client >]
+  Intent: ModelAndVersionRequest (02)
+  Payload: {
+    "id": 1,
+    "jsonrpc": "2.0",
+    "method": "tunnelSip",
+    "params": {
+      "data": "02",
+      "length": 1
+    }
+  }
+  
+  [server <]
+  Payload: {
+    "jsonrpc": "2.0",
+    "result": {
+      "data": "8200990103"
+    },
+    "id": 1
+  }
+  '''
+# ---
+# name: test_set_program_start_times[ESP_ME-210060014A04CEFFFFFFFFFFFFFFFF]
+  '''
+  [client >]
+  Intent: ModelAndVersionRequest (02)
+  Payload: {
+    "id": 1,
+    "jsonrpc": "2.0",
+    "method": "tunnelSip",
+    "params": {
+      "data": "02",
+      "length": 1
+    }
+  }
+  
+  [server <]
+  Payload: {
+    "jsonrpc": "2.0",
+    "result": {
+      "data": "8200070103"
+    },
+    "id": 1
+  }
   
   [client >]
-  Intent: RetrieveScheduleRequest (200060)
+  Intent: SetScheduleRequest (210060014A04CEFFFFFFFFFFFFFFFF)
   Payload: {
     "id": 2,
     "jsonrpc": "2.0",
     "method": "tunnelSip",
     "params": {
-      "data": "200060",
-      "length": 3
+      "data": "210060014A04CEFFFFFFFFFFFFFFFF",
+      "length": 15
     }
   }
   
@@ -9858,15 +10089,39 @@
   Payload: {
     "jsonrpc": "2.0",
     "result": {
-      "data": "A0006000F0FFFFFFFFFFFF"
+      "data": "0121"
     },
     "id": 2
+  }
+  '''
+# ---
+# name: test_set_program_start_times[ESP_TM2-210060014A04CEFFFFFFFF]
+  '''
+  [client >]
+  Intent: ModelAndVersionRequest (02)
+  Payload: {
+    "id": 1,
+    "jsonrpc": "2.0",
+    "method": "tunnelSip",
+    "params": {
+      "data": "02",
+      "length": 1
+    }
+  }
+  
+  [server <]
+  Payload: {
+    "jsonrpc": "2.0",
+    "result": {
+      "data": "8200050103"
+    },
+    "id": 1
   }
   
   [client >]
   Intent: SetScheduleRequest (210060014A04CEFFFFFFFF)
   Payload: {
-    "id": 3,
+    "id": 2,
     "jsonrpc": "2.0",
     "method": "tunnelSip",
     "params": {
@@ -9881,7 +10136,142 @@
     "result": {
       "data": "0121"
     },
-    "id": 3
+    "id": 2
+  }
+  '''
+# ---
+# name: test_set_program_unexpected_page[schedule0-set_program_days-args0]
+  '''
+  [client >]
+  Intent: ModelAndVersionRequest (02)
+  Payload: {
+    "id": 1,
+    "jsonrpc": "2.0",
+    "method": "tunnelSip",
+    "params": {
+      "data": "02",
+      "length": 1
+    }
+  }
+  
+  [server <]
+  Payload: {
+    "jsonrpc": "2.0",
+    "result": {
+      "data": "8200050103"
+    },
+    "id": 1
+  }
+  
+  [client >]
+  Intent: RetrieveScheduleRequest (200010)
+  Payload: {
+    "id": 2,
+    "jsonrpc": "2.0",
+    "method": "tunnelSip",
+    "params": {
+      "data": "200010",
+      "length": 3
+    }
+  }
+  
+  [server <]
+  Payload: {
+    "jsonrpc": "2.0",
+    "result": {
+      "data": "A00010"
+    },
+    "id": 2
+  }
+  '''
+# ---
+# name: test_set_program_unexpected_page[schedule1-set_program_zone_duration-args1]
+  '''
+  [client >]
+  Intent: ModelAndVersionRequest (02)
+  Payload: {
+    "id": 1,
+    "jsonrpc": "2.0",
+    "method": "tunnelSip",
+    "params": {
+      "data": "02",
+      "length": 1
+    }
+  }
+  
+  [server <]
+  Payload: {
+    "jsonrpc": "2.0",
+    "result": {
+      "data": "8200050103"
+    },
+    "id": 1
+  }
+  
+  [client >]
+  Intent: RetrieveScheduleRequest (200081)
+  Payload: {
+    "id": 2,
+    "jsonrpc": "2.0",
+    "method": "tunnelSip",
+    "params": {
+      "data": "200081",
+      "length": 3
+    }
+  }
+  
+  [server <]
+  Payload: {
+    "jsonrpc": "2.0",
+    "result": {
+      "data": "A00081"
+    },
+    "id": 2
+  }
+  '''
+# ---
+# name: test_set_program_unexpected_page[schedule2-set_program_zone_duration-args2]
+  '''
+  [client >]
+  Intent: ModelAndVersionRequest (02)
+  Payload: {
+    "id": 1,
+    "jsonrpc": "2.0",
+    "method": "tunnelSip",
+    "params": {
+      "data": "02",
+      "length": 1
+    }
+  }
+  
+  [server <]
+  Payload: {
+    "jsonrpc": "2.0",
+    "result": {
+      "data": "8200050103"
+    },
+    "id": 1
+  }
+  
+  [client >]
+  Intent: RetrieveScheduleRequest (200080)
+  Payload: {
+    "id": 2,
+    "jsonrpc": "2.0",
+    "method": "tunnelSip",
+    "params": {
+      "data": "200080",
+      "length": 3
+    }
+  }
+  
+  [server <]
+  Payload: {
+    "jsonrpc": "2.0",
+    "result": {
+      "data": "A0008000070014"
+    },
+    "id": 2
   }
   '''
 # ---

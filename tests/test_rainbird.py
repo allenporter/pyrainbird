@@ -16,7 +16,12 @@ from pyrainbird.rainbird import (
     encode_universal_schedule_commands,
     encode_zone_schedule,
 )
-from pyrainbird.resources import LENGTH, RAINBIRD_COMMANDS
+from pyrainbird.resources import (
+    LENGTH,
+    RAINBIRD_COMMANDS,
+    RAINBIRD_COMMANDS_BY_ID,
+    TYPE,
+)
 
 
 def encode_name_func(testcase_func, param_num, param):
@@ -235,6 +240,18 @@ def test_encode_program_schedule_round_trip() -> None:
             encode_program_info,
             {
                 "days_of_week_mask": 0x7F,
+                "period": -1,
+                "synchro": 0,
+                "permanent_days_off": 0,
+                "reserved": 100,
+                "frequency": ProgramFrequency.CUSTOM,
+            },
+            "Period",
+        ),
+        (
+            encode_program_info,
+            {
+                "days_of_week_mask": 0x7F,
                 "period": 3,
                 "synchro": 0,
                 "permanent_days_off": 0,
@@ -258,6 +275,13 @@ def test_encode_schedule_page() -> None:
     assert encode("SetSchedulePageRequest", "0060f0ffff") == "210060F0FFFF"
     with pytest.raises(RainbirdCodingException, match="missing length"):
         encode("SetSchedulePageRequest", 0x60, "F0FFFF")
+    with pytest.raises(RainbirdCodingException, match="not valid hex"):
+        encode("SetSchedulePageRequest", "0060F0FFF")
+
+
+def test_schedule_write_id() -> None:
+    """Test the schedule page write does not replace the zone schedule write by ID."""
+    assert RAINBIRD_COMMANDS_BY_ID["21"][TYPE] == "SetScheduleRequest"
 
 
 def test_encode_universal_schedule_commands() -> None:

@@ -268,8 +268,8 @@ def encode_program_info(
     """
     if (code := _PROGRAM_FREQUENCY_CODE.get(frequency)) is None:
         raise RainbirdCodingException(f"Unsupported frequency: {frequency}")
-    if period == 0:
-        raise RainbirdCodingException("Period must be at least 1")
+    if not 1 <= period <= 0xFF:
+        raise RainbirdCodingException(f"Period must be from 1 to 255: {period}")
     values = [period, synchro, permanent_days_off, reserved]
     if not all(0 <= value <= 0xFF for value in values):
         raise RainbirdCodingException(f"Program info out of range: {values}")
@@ -633,7 +633,13 @@ def encode_command(command_set: dict[str, Any], *args) -> str:
             raise RainbirdCodingException(
                 f"Unable to encode command missing length: {command_set}"
             )
-        return cmd_code + args[0].upper()
+        try:
+            body = bytes.fromhex(args[0])
+        except ValueError as err:
+            raise RainbirdCodingException(
+                f"Command body is not valid hex: {args[0]}"
+            ) from err
+        return cmd_code + body.hex().upper()
     if len(args) > length:
         raise RainbirdCodingException(
             f"Too many parameters. {length} expected: {command_set}"

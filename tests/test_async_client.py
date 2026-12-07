@@ -29,6 +29,7 @@ from pyrainbird.encryption import encrypt
 from pyrainbird.exceptions import (
     RainbirdApiException,
     RainbirdAuthException,
+    RainbirdCodingException,
     RainbirdConnectionError,
     RainbirdDeviceBusyException,
     RainbirdDeviceNackError,
@@ -610,14 +611,45 @@ async def test_set_program_days(
     assert requests == ["210010120602057800", "210010060401057801"]
 
 
-async def test_set_program_start_times(
+async def test_set_program_days_without_period(
     rainbird_controller: Callable[[], Awaitable[AsyncRainbirdController]],
     fake_device: FakeRainbirdDevice,
 ) -> None:
-    """Test setting the start times of a program."""
+    """Test a program that reports a period of 0 is written with a valid one."""
     fake_device.set_model("ESP_TM2")
-    # PGM A: starts at 04:00, with four start time slots
-    fake_device.schedule = {"0060": "A0006000F0FFFFFFFFFFFF"}
+    # PGM A: every day on odd days, with no period
+    fake_device.schedule = {"0010": "A000107F0000006402"}
+    controller = await rainbird_controller()
+
+    await controller.set_program_days(0, ProgramFrequency.EVEN)
+    with pytest.raises(RainbirdCodingException, match="Period"):
+        await controller.set_program_days(0, ProgramFrequency.CYCLIC)
+
+    requests = [
+        r.raw_data
+        for r in fake_device.request_log
+        if type(r).__name__ == "RequestLogEntry" and r.raw_data.startswith("21")
+    ]
+    assert requests == ["2100107F0100006403"]
+
+
+@pytest.mark.parametrize(
+    ("model", "expected"),
+    [
+        # Four start time slots
+        ("ESP_TM2", "210060014A04CEFFFFFFFF"),
+        # Six start time slots
+        ("ESP_ME", "210060014A04CEFFFFFFFFFFFFFFFF"),
+    ],
+)
+async def test_set_program_start_times(
+    rainbird_controller: Callable[[], Awaitable[AsyncRainbirdController]],
+    fake_device: FakeRainbirdDevice,
+    model: str,
+    expected: str,
+) -> None:
+    """Test setting the start times of a program, filling every slot."""
+    fake_device.set_model(model)
     controller = await rainbird_controller()
 
     await controller.set_program_start_times(
@@ -625,9 +657,12 @@ async def test_set_program_start_times(
     )
 
     requests = [
-        r for r in fake_device.request_log if type(r).__name__ == "RequestLogEntry"
+        r.raw_data
+        for r in fake_device.request_log
+        if type(r).__name__ == "RequestLogEntry" and r.raw_data.startswith("2")
     ]
-    assert requests[-1].raw_data == "210060014A04CEFFFFFFFF"
+    # The slot count comes from the model, so the page is not read first
+    assert requests == [expected]
 
 
 async def test_set_program_zone_duration(
@@ -649,10 +684,66 @@ async def test_set_program_zone_duration(
 
 
 @pytest.mark.parametrize(
+    ("schedule", "method", "args"),
+    [
+        ({"0010": "A00010"}, "set_program_days", (0, ProgramFrequency.ODD)),
+        (
+            {"0081": "A00081"},
+            "set_program_zone_duration",
+            (0, 3, datetime.timedelta(minutes=5)),
+        ),
+        # A single program on a page of a device with three
+        (
+            {"0080": "A0008000070014"},
+            "set_program_zone_duration",
+            (1, 1, datetime.timedelta(minutes=5)),
+        ),
+    ],
+)
+async def test_set_program_unexpected_page(
+    rainbird_controller: Callable[[], Awaitable[AsyncRainbirdController]],
+    fake_device: FakeRainbirdDevice,
+    schedule: dict[str, str],
+    method: str,
+    args: tuple[Any, ...],
+) -> None:
+    """Test a schedule page that can't be decoded is not written back."""
+    fake_device.set_model("ESP_TM2")
+    fake_device.schedule = schedule
+    controller = await rainbird_controller()
+
+    with pytest.raises(RainbirdApiException, match="Unexpected response"):
+        await getattr(controller, method)(*args)
+
+    requests = [
+        r for r in fake_device.request_log if type(r).__name__ == "RequestLogEntry"
+    ]
+    assert not any(r.raw_data.startswith("21") for r in requests if r.raw_data)
+
+
+@pytest.mark.parametrize(
     ("model", "method", "args", "message"),
     [
+        # Universal messages
         ("ESP_ME3", "set_program_start_times", (0, []), "not supported"),
+        # LCR devices that report programs but schedule each zone on its own
+        ("ST8X_WF2", "set_program_start_times", (0, []), "not supported"),
+        ("ESP_RZXe2", "set_program_days", (0, ProgramFrequency.ODD), "not supported"),
+        # Battery devices with run times in seconds and a longer program page
+        ("ESP_BAT_BT", "set_program_start_times", (0, []), "not supported"),
+        (
+            "TBOS_BT",
+            "set_program_zone_duration",
+            (0, 1, datetime.timedelta(minutes=5)),
+            "not supported",
+        ),
         ("ESP_TM2", "set_program_start_times", (3, []), "Program 3"),
+        (
+            "ESP_TM2",
+            "set_program_start_times",
+            (0, [datetime.time(hour) for hour in range(5)]),
+            "limit of 4",
+        ),
         ("ESP_TM2", "set_program_days", (-1, ProgramFrequency.CUSTOM), "Program -1"),
         (
             "ESP_TM2",
@@ -677,6 +768,12 @@ async def test_set_program_zone_duration(
             "set_program_zone_duration",
             (0, 1, datetime.timedelta(hours=7)),
             "360-minute limit",
+        ),
+        (
+            "ESP_TM2",
+            "set_program_zone_duration",
+            (0, 1, datetime.timedelta(minutes=-1)),
+            "negative",
         ),
     ],
 )
