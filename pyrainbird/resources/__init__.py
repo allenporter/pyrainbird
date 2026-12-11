@@ -27,14 +27,15 @@ RAINBIRD_MODELS = {info["device_id"]: info for info in MODEL_INFO}
 
 
 def build_id_map(commands: dict[str, Any]) -> dict[str, Any]:
-    """Build an ID based map for the specified command struct."""
-    return {
-        content[COMMAND]: {
-            **content,
-            TYPE: key,
-        }
-        for key, content in commands.items()
-    }
+    """Build an ID based map for the specified command struct.
+
+    When several commands share an ID, such as the two schedule writes, the
+    first one defined is kept.
+    """
+    id_map: dict[str, Any] = {}
+    for key, content in commands.items():
+        id_map.setdefault(content[COMMAND], {**content, TYPE: key})
+    return id_map
 
 
 CONTROLLER_COMMANDS = "ControllerCommands"

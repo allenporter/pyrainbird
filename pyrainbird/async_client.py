@@ -842,6 +842,150 @@ class AsyncRainbirdController(RainbirdController):
             schedule,
         )
 
+    async def set_program_days(
+        self,
+        program: int,
+        frequency: ProgramFrequency,
+        days_of_week: set[DayOfWeek] | None = None,
+        period: int | None = None,
+        synchro: int | None = None,
+    ) -> None:
+        """Set the days a program runs on.
+
+        This applies to program based devices (ESP-Me, ESP-TM2, TM2R, TRU),
+        the ones that report `Schedule.programs`, with programs numbered from 0
+        like `Program.program`. `days_of_week` only applies to a CUSTOM frequency,
+        `period` and `synchro`, the days remaining of the current interval, only
+        to a CYCLIC one. Any of them left out, and the other settings of the
+        program, are kept as they are. The device rejects a period of 0, so a
+        program that reports one is given a period of 1 unless it is CYCLIC.
+        """
+        await self._check_program(program)
+        page = 0x10 | program
+        info = await self._get_schedule_page(page, "programInfo")
+        days_of_week_mask = info["daysOfWeekMask"]
+        if days_of_week is not None:
+            days_of_week_mask = sum(1 << day for day in days_of_week)
+        if period is None:
+            period = info["period"]
+            if not period and frequency != ProgramFrequency.CYCLIC:
+                period = 1
+        await self._set_schedule_page(
+            page,
+            rainbird.encode_program_info(
+                days_of_week_mask=days_of_week_mask,
+                period=period,
+                synchro=info["synchro"] if synchro is None else synchro,
+                permanent_days_off=info["permanentDaysOff"],
+                reserved=info["reserved"],
+                frequency=frequency,
+            ),
+        )
+
+    async def set_program_start_times(
+        self, program: int, starts: list[datetime.time]
+    ) -> None:
+        """Set the start times of a program.
+
+        This applies to program based devices (ESP-Me, ESP-TM2, TM2R, TRU),
+        with programs numbered from 0 like `Program.program`. A program holds
+        as many start times as `ModelInfo.max_run_times`, four on an ESP-TM2.
+        """
+        model = await self._check_program(program)
+        slots = model.model_info.max_run_times
+        if len(starts) > slots:
+            raise RainbirdDeviceNackError(
+                f"{len(starts)} start times exceed the limit of {slots} "
+                f"for {model.model_name}"
+            )
+        await self._set_schedule_page(
+            0x60 | program,
+            rainbird.encode_program_start_times(
+                [start.hour * 60 + start.minute for start in starts], slots
+            ),
+        )
+
+    async def set_program_zone_duration(
+        self, program: int, zone: int, duration: datetime.timedelta
+    ) -> None:
+        """Set how long a program runs a zone, or 0 to leave the zone out.
+
+        This applies to program based devices (ESP-Me, ESP-TM2, TM2R, TRU),
+        with programs numbered from 0 like `Program.program` and zones from 1
+        like `ZoneDuration.zone`. The device stores the run times of two zones
+        for every program together, so the others are kept.
+        """
+        model = await self._check_program(program, zone)
+        if duration < datetime.timedelta(0):
+            raise RainbirdDeviceNackError(f"Run time of {duration} is negative")
+        max_sec = model.model_info.limits.max_runtime_seconds
+        if max_sec > 0 and duration.total_seconds() > max_sec:
+            raise RainbirdDeviceNackError(
+                f"Run time of {duration} exceeds the {max_sec // 60}-minute limit "
+                f"for {model.model_name}"
+            )
+        page = 0x80 | ((zone - 1) // 2)
+        entries = await self._get_schedule_page(page, "durations")
+        if len(entries) != 2 or not all(
+            program < len(entry["durations"]) for entry in entries
+        ):
+            raise RainbirdApiException("Unexpected response from Rain Bird device")
+        entries[(zone - 1) % 2]["durations"][program] = int(
+            duration.total_seconds() // 60
+        )
+        await self._set_schedule_page(
+            page,
+            rainbird.encode_program_run_times(
+                [value for entry in entries for value in entry["durations"]]
+            ),
+        )
+
+    async def _check_program(
+        self, program: int, zone: int | None = None
+    ) -> ModelAndVersion:
+        """Raise unless the device is program based and has the program and zone.
+
+        A program or zone out of range would otherwise address the schedule
+        page, or the run time, of another one. LCR devices schedule each zone
+        on its own, and the battery devices that store run times in seconds use
+        a different program page.
+        """
+        model = await self.get_model_and_version()
+        info = model.model_info
+        if (
+            not info.is_feature_supported(Feature.PROGRAM_BASED)
+            or info.is_feature_supported(Feature.UNIVERSAL_MESSAGES)
+            or info.is_feature_supported(Feature.SECONDS_BASED)
+        ):
+            raise RainbirdDeviceNackError(
+                f"Editing programs is not supported by {model.model_name}"
+            )
+        if not 0 <= program < info.max_programs:
+            raise RainbirdDeviceNackError(
+                f"Program {program} is out of range for {model.model_name}"
+            )
+        if zone is not None and not 1 <= zone <= info.max_stations:
+            raise RainbirdDeviceNackError(
+                f"Zone {zone} is out of range for {model.model_name}"
+            )
+        return model
+
+    async def _get_schedule_page(self, page: int, key: str) -> Any:
+        """Return one decoded field of a schedule page of a program based device."""
+        resp = await self._process_command(
+            lambda resp: resp, "RetrieveScheduleRequest", page
+        )
+        if key not in resp:
+            _LOGGER.error("Rain Bird schedule page %04X missing '%s'", page, key)
+            raise RainbirdApiException("Unexpected response from Rain Bird device")
+        return resp[key]
+
+    async def _set_schedule_page(self, page: int, body: str) -> None:
+        """Write a page of the schedule of a program based device."""
+        await self._process_command(
+            lambda resp: True, "SetSchedulePageRequest", f"{page:04X}{body}"
+        )
+
     async def test_command_support(self, command_id: int) -> bool:
         """Debugging command to test if the device supports the specified command."""
         return await self._process_command(

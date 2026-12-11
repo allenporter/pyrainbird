@@ -20,7 +20,7 @@ from pyrainbird.async_client import (
     CreateController,
 )
 from pyrainbird.const import DayOfWeek, ProgramFrequency
-from pyrainbird.data import WaterBudget
+from pyrainbird.data import WaterBudget, ZoneDuration
 from pyrainbird.encryption import ErrorCode, PayloadCoder, encrypt
 from pyrainbird.exceptions import (
     RainbirdApiException,
@@ -311,6 +311,38 @@ async def test_lcr_set_zone_schedule_disabled_zone() -> None:
         sched = await ctrl.get_schedule()
         assert sched.zone_schedules[1].duration == datetime.timedelta(0)
         assert sched.zone_schedules[1].starts == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model_name", ["ESP_ME", "ESP_TM2", "ESP_TM2v3", "TRU"])
+async def test_program_schedule_roundtrip(model_name: str) -> None:
+    """Verify the program setters and get_schedule roundtrip on program based controllers."""
+    async with (
+        RainbirdFakeServer(password=PASSWORD, model=model_name) as server,
+        aiohttp.ClientSession() as session,
+    ):
+        ctrl = await async_client.create_controller(session, server.host_port, PASSWORD)
+        before = await ctrl.get_schedule()
+
+        await ctrl.set_program_start_times(
+            1, [datetime.time(5, 30), datetime.time(20, 0)]
+        )
+        await ctrl.set_program_days(
+            1, ProgramFrequency.CUSTOM, {DayOfWeek.MONDAY, DayOfWeek.THURSDAY}
+        )
+        await ctrl.set_program_zone_duration(1, 3, datetime.timedelta(minutes=15))
+
+        sched = await ctrl.get_schedule()
+        program = sched.programs[1]
+        assert program.starts == [datetime.time(5, 30), datetime.time(20, 0)]
+        assert program.frequency == ProgramFrequency.CUSTOM
+        assert program.days_of_week == {DayOfWeek.MONDAY, DayOfWeek.THURSDAY}
+        assert ZoneDuration(zone=3, duration=datetime.timedelta(minutes=15)) in (
+            program.durations
+        )
+        # The programs sharing the run time page are left as they were
+        assert sched.programs[0] == before.programs[0]
+        assert sched.programs[2] == before.programs[2]
 
 
 @pytest.mark.asyncio
