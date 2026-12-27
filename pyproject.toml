@@ -19,8 +19,7 @@ dependencies = [
   "pycryptodome>=3.16.0",
   "PyYAML>=5.4",
   "mashumaro>=3.12",
-  "python-dateutil>=2.8.2",
-  "ical>=4.2.9",
+  "ical>=14.6.0",
   "aiohttp>=3.14.5",
   "aiohttp_retry>=2.8.3",
 ]

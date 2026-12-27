@@ -1,13 +1,16 @@
 import datetime
 import unittest
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from freezegun import freeze_time
+from ical.types.recur import Frequency, Recur
 from parameterized import parameterized
 
-from pyrainbird.const import ProgramFrequency
+from pyrainbird.const import DayOfWeek, ProgramFrequency
 from pyrainbird.data import (
+    ControllerInfo,
     Feature,
     ModelAndVersion,
     ModelInfo,
@@ -17,7 +20,7 @@ from pyrainbird.data import (
     States,
     ZoneDuration,
 )
-from pyrainbird.timeline import ProgramId
+from pyrainbird.timeline import ProgramId, RecurringSeries, recurring_timeline
 
 
 def encode_name_func(testcase_func, param_num, param):
@@ -616,3 +619,98 @@ def test_model_info_programs(
     model_info = ModelAndVersion(model_id, 1, 0).model_info
     assert model_info.programs == expected_programs
     assert [prog.name for prog in model_info.programs] == expected_names
+
+
+def test_recurring_timeline_merges_seeks_and_excludes() -> None:
+    """Verify recurring_timeline merges series, handles exdates, tzinfo, and in-progress seeking."""
+    tz = ZoneInfo("America/Los_Angeles")
+    timeline = recurring_timeline(
+        [
+            RecurringSeries(
+                dtstart=datetime.datetime(2026, 6, 1, 6, 0, tzinfo=tz),
+                duration=datetime.timedelta(minutes=30),
+                recur=Recur(freq=Frequency.DAILY),
+                factory=lambda start, end: ("morning", start, end),
+                exdates=[datetime.datetime(2026, 6, 15, 6, 0, tzinfo=tz)],
+            ),
+            RecurringSeries(
+                dtstart=datetime.datetime(2026, 6, 1, 18, 0, tzinfo=tz),
+                duration=datetime.timedelta(minutes=45),
+                recur=Recur(freq=Frequency.DAILY),
+                factory=lambda start, end: ("evening", start, end),
+            ),
+            RecurringSeries(
+                dtstart=datetime.datetime(2026, 6, 1, 12, 0, tzinfo=tz),
+                duration=datetime.timedelta(0),
+                recur=Recur(freq=Frequency.DAILY),
+                factory=lambda start, end: ("zero", start, end),
+            ),
+        ],
+        tzinfo=tz,
+    )
+
+    # Date-based query uses the timeline's tzinfo and respects exdates
+    day_events = list(timeline.on_date(datetime.date(2026, 6, 15)))
+    assert [label for label, _, _ in day_events] == ["evening"]
+
+    # Query starting mid-event still includes the in-progress occurrence
+    in_progress = list(
+        timeline.overlapping(
+            datetime.datetime(2026, 6, 16, 6, 15, tzinfo=tz),
+            datetime.datetime(2026, 6, 16, 6, 20, tzinfo=tz),
+        )
+    )
+    assert len(in_progress) == 1
+    assert in_progress[0] == (
+        "morning",
+        datetime.datetime(2026, 6, 16, 6, 0, tzinfo=tz),
+        datetime.datetime(2026, 6, 16, 6, 30, tzinfo=tz),
+    )
+
+
+@freeze_time("2026-06-15 00:00:00-07:00")
+def test_program_zone_timeline_tz_and_in_progress() -> None:
+    """Verify zone_timeline_tz propagates timezone, handles rain delay, and finds in-progress runs."""
+    tz = ZoneInfo("America/Los_Angeles")
+    program = Program(
+        program=0,
+        frequency=ProgramFrequency.CUSTOM,
+        starts=[datetime.time(6, 0)],
+        durations=[
+            ZoneDuration(zone=1, duration=datetime.timedelta(minutes=20)),
+            ZoneDuration(zone=2, duration=datetime.timedelta(minutes=30)),
+        ],
+        days_of_week={DayOfWeek.MONDAY, DayOfWeek.TUESDAY},
+        controller_info=ControllerInfo(rain_delay=1),
+    )
+
+    timeline = program.zone_timeline_tz(tz)
+
+    # Monday 2026-06-15 is excluded by 1-day rain delay
+    assert list(timeline.on_date(datetime.date(2026, 6, 15))) == []
+
+    # Tuesday 2026-06-16 runs Zone 1 (06:00-06:20) then Zone 2 (06:20-06:50)
+    tuesday = list(timeline.on_date(datetime.date(2026, 6, 16)))
+    assert [(e.program_id.name, e.start, e.end, e.rrule_str) for e in tuesday] == [
+        (
+            "PGM A: Zone 1",
+            datetime.datetime(2026, 6, 16, 6, 0, tzinfo=tz),
+            datetime.datetime(2026, 6, 16, 6, 20, tzinfo=tz),
+            "FREQ=WEEKLY;BYDAY=MO,TU",
+        ),
+        (
+            "PGM A: Zone 2",
+            datetime.datetime(2026, 6, 16, 6, 20, tzinfo=tz),
+            datetime.datetime(2026, 6, 16, 6, 50, tzinfo=tz),
+            "FREQ=WEEKLY;BYDAY=MO,TU",
+        ),
+    ]
+
+    # Query starting mid-Zone-2 still returns Zone 2
+    mid_zone2 = list(
+        timeline.overlapping(
+            datetime.datetime(2026, 6, 16, 6, 35, tzinfo=tz),
+            datetime.datetime(2026, 6, 16, 6, 40, tzinfo=tz),
+        )
+    )
+    assert [e.program_id.name for e in mid_zone2] == ["PGM A: Zone 2"]

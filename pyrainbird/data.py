@@ -2,13 +2,10 @@
 
 import datetime
 import logging
-from collections.abc import Iterable
 from dataclasses import dataclass, field
 from enum import Flag, IntEnum, auto
 from typing import Any
 
-from ical.iter import MergedIterable, SortableItem
-from ical.timespan import Timespan
 from mashumaro import DataClassDictMixin, field_options
 from mashumaro.types import SerializationStrategy
 
@@ -16,10 +13,10 @@ from .const import DayOfWeek, ProgramFrequency
 from .resources import RAINBIRD_MODELS
 from .timeline import (
     MAX_LETTER_PROGRAMS,
-    ProgramEvent,
     ProgramId,
     ProgramTimeline,
-    create_recurrence,
+    ScheduleSpec,
+    build_program_timeline,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -737,54 +734,62 @@ class Program(DataClassDictMixin):
     @property
     def timeline(self) -> ProgramTimeline:
         """Return a timeline of events for the program."""
-        return self.timeline_tz(datetime.datetime.now().tzinfo)
+        return self.timeline_tz(None)
 
     def timeline_tz(self, tzinfo: datetime.tzinfo | None) -> ProgramTimeline:
         """Return a timeline of events for the program."""
-        iters: list[Iterable[SortableItem[Timespan, ProgramEvent]]] = []
         now = datetime.datetime.now(tzinfo)
-        for start in self.starts:
-            dtstart = now.replace(hour=start.hour, minute=start.minute, second=0)
-            iters.append(
-                create_recurrence(
-                    self.program_id,
-                    self.frequency,
-                    dtstart,
-                    self.duration,
-                    self.synchro or 0,
-                    self.days_of_week,
-                    self.period or 0,
-                    delay_days=self.delay_days,
-                ),
+        return build_program_timeline(self._timeline_specs(now), tzinfo=tzinfo)
+
+    def _timeline_specs(
+        self, now: datetime.datetime, *, delay_days: int | None = None
+    ) -> list[ScheduleSpec]:
+        """Return schedule specifications for this program."""
+        effective_delay = self.delay_days if delay_days is None else delay_days
+        return [
+            ScheduleSpec(
+                program_id=self.program_id,
+                frequency=self.frequency,
+                dtstart=now.replace(hour=start.hour, minute=start.minute, second=0),
+                duration=self.duration,
+                synchro=self.synchro or 0,
+                days_of_week=frozenset(self.days_of_week),
+                interval=self.period or 0,
+                delay_days=effective_delay,
             )
-        return ProgramTimeline(MergedIterable(iters))
+            for start in self.starts
+        ]
 
     @property
     def zone_timeline(self) -> ProgramTimeline:
-        """Return a timeline of events for the program."""
-        iters: list[Iterable[SortableItem[Timespan, ProgramEvent]]] = []
-        now = datetime.datetime.now()
+        """Return a timeline of zone events for the program."""
+        return self.zone_timeline_tz(None)
+
+    def zone_timeline_tz(self, tzinfo: datetime.tzinfo | None) -> ProgramTimeline:
+        """Return a timeline of zone events for the program."""
+        specs: list[ScheduleSpec] = []
+        now = datetime.datetime.now(tzinfo)
         for start in self.starts:
             dtstart = now.replace(hour=start.hour, minute=start.minute, second=0)
             for zone_duration in self.durations:
-                iters.append(
-                    create_recurrence(
-                        ProgramId(
+                specs.append(
+                    ScheduleSpec(
+                        program_id=ProgramId(
                             self.program,
                             zone_duration.zone,
                             numbered=self.numbered,
                         ),
-                        self.frequency,
-                        dtstart,
-                        zone_duration.duration,
-                        self.synchro or 0,
-                        self.days_of_week,
-                        self.period or 0,
+                        frequency=self.frequency,
+                        dtstart=dtstart,
+                        duration=zone_duration.duration,
+                        synchro=self.synchro or 0,
+                        days_of_week=frozenset(self.days_of_week),
+                        interval=self.period or 0,
                         delay_days=self.delay_days,
                     )
                 )
                 dtstart += zone_duration.duration
-        return ProgramTimeline(MergedIterable(iters))
+        return build_program_timeline(specs, tzinfo=tzinfo)
 
     @property
     def duration(self) -> datetime.timedelta:
@@ -857,33 +862,28 @@ class ZoneSchedule(DataClassDictMixin):
     @property
     def timeline(self) -> ProgramTimeline:
         """Return a timeline of events for the zone."""
-        return self.timeline_tz(datetime.datetime.now().tzinfo)
+        return self.timeline_tz(None)
 
     def timeline_tz(self, tzinfo: datetime.tzinfo | None) -> ProgramTimeline:
         """Return a timeline of events for the zone."""
-        return ProgramTimeline(MergedIterable(self.timeline_iters(tzinfo)))
-
-    def timeline_iters(
-        self, tzinfo: datetime.tzinfo | None
-    ) -> list[Iterable[SortableItem[Timespan, ProgramEvent]]]:
-        """Return sequence iterators generated from this zone."""
-        iters: list[Iterable[SortableItem[Timespan, ProgramEvent]]] = []
         now = datetime.datetime.now(tzinfo)
-        for start in self.starts:
-            dtstart = now.replace(hour=start.hour, minute=start.minute, second=0)
-            iters.append(
-                create_recurrence(
-                    ProgramId(program=0, zone=self.zone),
-                    self.frequency,
-                    dtstart,
-                    self.duration,
-                    self.synchro or 0,
-                    self.days_of_week,
-                    self.period or 0,
-                    delay_days=self.delay_days,
-                ),
+        return build_program_timeline(self._timeline_specs(now), tzinfo=tzinfo)
+
+    def _timeline_specs(self, now: datetime.datetime) -> list[ScheduleSpec]:
+        """Return schedule specifications for this zone."""
+        return [
+            ScheduleSpec(
+                program_id=ProgramId(program=0, zone=self.zone),
+                frequency=self.frequency,
+                dtstart=now.replace(hour=start.hour, minute=start.minute, second=0),
+                duration=self.duration,
+                synchro=self.synchro or 0,
+                days_of_week=frozenset(self.days_of_week),
+                interval=self.period or 0,
+                delay_days=self.delay_days,
             )
-        return iters
+            for start in self.starts
+        ]
 
     @property
     def delay_days(self) -> int:
@@ -919,30 +919,17 @@ class Schedule(DataClassDictMixin):
     @property
     def timeline(self) -> ProgramTimeline:
         """Return a timeline of all programs."""
-        return self.timeline_tz(datetime.datetime.now().tzinfo)
+        return self.timeline_tz(None)
 
     def timeline_tz(self, tzinfo: datetime.tzinfo | None) -> ProgramTimeline:
         """Return a timeline of all programs and zones."""
-        iters: list[Iterable[SortableItem[Timespan, ProgramEvent]]] = []
         now = datetime.datetime.now(tzinfo)
+        specs: list[ScheduleSpec] = []
         for program in self.programs:
-            for start in program.starts:
-                dtstart = now.replace(hour=start.hour, minute=start.minute, second=0)
-                iters.append(
-                    create_recurrence(
-                        program.program_id,
-                        program.frequency,
-                        dtstart,
-                        program.duration,
-                        program.synchro or 0,
-                        program.days_of_week,
-                        program.period or 0,
-                        delay_days=self.delay_days,
-                    )
-                )
+            specs.extend(program._timeline_specs(now, delay_days=self.delay_days))
         for zone in self.zone_schedules.values():
-            iters.extend(zone.timeline_iters(tzinfo))
-        return ProgramTimeline(MergedIterable(iters))
+            specs.extend(zone._timeline_specs(now))
+        return build_program_timeline(specs, tzinfo=tzinfo)
 
     @property
     def delay_days(self) -> int:

@@ -7,33 +7,42 @@ the logic for interpreting recurring events for the Rain Bird controller.
 from __future__ import annotations
 
 import datetime
+import functools
 import logging
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
-from dateutil import rrule
 from ical.iter import (
     LazySortableItem,
+    MergedIterable,
     RecurIterable,
+    RulesetIterable,
     SortableItem,
     SortableItemTimeline,
 )
 from ical.timespan import Timespan
+from ical.types.recur import Frequency, Recur, Weekday, WeekdayValue
 
 from .const import DayOfWeek, ProgramFrequency
 
-__all__ = ["ProgramEvent", "ProgramId", "ProgramTimeline"]
+__all__ = [
+    "ProgramEvent",
+    "ProgramId",
+    "ProgramTimeline",
+    "RecurringSeries",
+    "recurring_timeline",
+]
 
 _LOGGER = logging.getLogger(__name__)
 
 RRULE_WEEKDAY = {
-    DayOfWeek.MONDAY: rrule.MO,
-    DayOfWeek.TUESDAY: rrule.TU,
-    DayOfWeek.WEDNESDAY: rrule.WE,
-    DayOfWeek.THURSDAY: rrule.TH,
-    DayOfWeek.FRIDAY: rrule.FR,
-    DayOfWeek.SATURDAY: rrule.SA,
-    DayOfWeek.SUNDAY: rrule.SU,
+    DayOfWeek.MONDAY: Weekday.MONDAY,
+    DayOfWeek.TUESDAY: Weekday.TUESDAY,
+    DayOfWeek.WEDNESDAY: Weekday.WEDNESDAY,
+    DayOfWeek.THURSDAY: Weekday.THURSDAY,
+    DayOfWeek.FRIDAY: Weekday.FRIDAY,
+    DayOfWeek.SATURDAY: Weekday.SATURDAY,
+    DayOfWeek.SUNDAY: Weekday.SUNDAY,
 }
 
 
@@ -72,96 +81,142 @@ class ProgramEvent:
     program_id: ProgramId
     start: datetime.datetime
     end: datetime.datetime
-    rule: rrule.rrule | None = None
-
-    @property
-    def rrule_str(self) -> str | None:
-        """Return the recurrence rule string."""
-        rule_str = str(self.rule)
-        if not self.rule or "DTSTART:" not in rule_str or "RRULE:" not in rule_str:
-            return None
-        parts = str(self.rule).split("\n")
-        if len(parts) != 2:
-            return None
-        return parts[1].removeprefix("RRULE:")
+    rrule_str: str | None = None
 
 
 class ProgramTimeline(SortableItemTimeline[ProgramEvent]):
     """A timeline of events in an irrigation program."""
 
 
-def create_recurrence(
-    program_id: ProgramId,
-    frequency: ProgramFrequency,
-    dtstart: datetime.datetime,
-    duration: datetime.timedelta,
-    synchro: int,
-    days_of_week: set[DayOfWeek],
-    interval: int,
-    delay_days: int = 0,
-) -> Iterable[SortableItem[Timespan, ProgramEvent]]:
-    """Create a timeline using a recurrence rule."""
-    if frequency == ProgramFrequency.OFF or duration <= datetime.timedelta(0):
-        return ()
-    if frequency == ProgramFrequency.CYCLIC and interval <= 0:
-        return ()
-    if frequency == ProgramFrequency.CUSTOM and not days_of_week:
-        return ()
+@dataclass(frozen=True)
+class RecurringSeries[T]:
+    """A recurring series of items for timeline construction."""
 
-    # These weekday or day of month refinemens ared used in specific scenarios
-    byweekday = [RRULE_WEEKDAY[day_of_week] for day_of_week in days_of_week]
-    odd_days = frequency == ProgramFrequency.ODD
-    bymonthday = [i for i in range(1, 32) if ((i % 2) == 1) == odd_days]
+    dtstart: datetime.datetime
+    duration: datetime.timedelta
+    recur: Recur
+    factory: Callable[[datetime.datetime, datetime.datetime], T]
+    exdates: Sequence[datetime.datetime] = ()
 
-    ruleset = rrule.rruleset()
-    # Rain delay excludes upcoming days from the schedule
-    for i in range(delay_days):
-        ruleset.exdate(dtstart + datetime.timedelta(days=i))
 
-    # Start the schedule from the previous week/cycle
-    if frequency == ProgramFrequency.CYCLIC:
-        dtstart += datetime.timedelta(days=synchro - interval)
-    else:
-        dtstart += datetime.timedelta(days=-7)
-
-    rule: rrule.rrule
-    if frequency == ProgramFrequency.CYCLIC:
-        # Create a RRULE that is FREQ=DAILY with an `interval` between dates
-        rule = rrule.rrule(
-            freq=rrule.DAILY,
-            interval=interval,
-            dtstart=dtstart,
-            cache=True,
+def _expand_series[T](
+    series: RecurringSeries[T],
+    tzinfo: datetime.tzinfo | None = None,
+) -> Iterable[SortableItem[Timespan, T]]:
+    """Expand a RecurringSeries into a seekable iterable of sortable items."""
+    rule_iter: Iterable[datetime.datetime | datetime.date] = series.recur.as_rrule(
+        series.dtstart
+    )
+    if series.exdates:
+        rule_iter = RulesetIterable(
+            series.dtstart, [rule_iter], rdate=(), exdate=series.exdates
         )
-    elif frequency == ProgramFrequency.CUSTOM:
-        # Create a RRULE that is FREQ=WEEKLY with every `days_of_week` as the
-        # instances within the week.
-        rule = rrule.rrule(
-            freq=rrule.WEEKLY,
-            byweekday=byweekday,
-            dtstart=dtstart,
-            cache=True,
-        )
-    else:
-        # Create a RRULE that is FREQ=MONTHLY with all odd/even days of the month
-        rule = rrule.rrule(
-            freq=rrule.MONTHLY,
-            bymonthday=bymonthday,
-            dtstart=dtstart,
-            cache=True,
-        )
-    ruleset.rrule(rule)
 
     def adapter(
-        dtstart: datetime.datetime | datetime.date,
-    ) -> SortableItem[Timespan, ProgramEvent]:
-        if not isinstance(dtstart, datetime.datetime):
+        occ_start: datetime.datetime | datetime.date,
+    ) -> SortableItem[Timespan, T]:
+        if not isinstance(occ_start, datetime.datetime):
             raise TypeError("Expected datetime, got date")
-        dtend = dtstart + duration
+        occ_end = occ_start + series.duration
 
-        def build() -> ProgramEvent:
-            return ProgramEvent(program_id, dtstart, dtend, rule)
+        def build() -> T:
+            return series.factory(occ_start, occ_end)
 
-        return LazySortableItem(Timespan.of(dtstart, dtend), build)
+        return LazySortableItem(Timespan.of(occ_start, occ_end, tzinfo), build)
 
-    return RecurIterable(adapter, ruleset)
+    return RecurIterable(adapter, rule_iter, duration=series.duration)
+
+
+def _merge_series[T](
+    series: Iterable[RecurringSeries[T]],
+    tzinfo: datetime.tzinfo | None = None,
+) -> MergedIterable[SortableItem[Timespan, T]]:
+    """Merge non-empty recurring series into a single sorted iterable."""
+    return MergedIterable(
+        [
+            _expand_series(item, tzinfo)
+            for item in series
+            if item.duration > datetime.timedelta(0)
+        ]
+    )
+
+
+def recurring_timeline[T](
+    series: Iterable[RecurringSeries[T]],
+    *,
+    tzinfo: datetime.tzinfo | None = None,
+) -> SortableItemTimeline[T]:
+    """Build a SortableItemTimeline from an iterable of recurring series."""
+    return SortableItemTimeline(_merge_series(series, tzinfo), tzinfo)
+
+
+@dataclass(frozen=True)
+class ScheduleSpec:
+    """Specification for a single recurring irrigation schedule entry."""
+
+    program_id: ProgramId
+    frequency: ProgramFrequency
+    dtstart: datetime.datetime
+    duration: datetime.timedelta
+    synchro: int = 0
+    days_of_week: frozenset[DayOfWeek] = frozenset()
+    interval: int = 0
+    delay_days: int = 0
+
+
+def _build_recur(spec: ScheduleSpec) -> Recur | None:
+    """Convert a Rain Bird schedule spec into an ical Recur rule."""
+    if spec.frequency == ProgramFrequency.OFF or spec.duration <= datetime.timedelta(0):
+        return None
+    if spec.frequency == ProgramFrequency.CYCLIC:
+        if spec.interval <= 0:
+            return None
+        return Recur(freq=Frequency.DAILY, interval=spec.interval)
+    if spec.frequency == ProgramFrequency.CUSTOM:
+        if not spec.days_of_week:
+            return None
+        by_weekday = [
+            WeekdayValue(RRULE_WEEKDAY[day]) for day in sorted(spec.days_of_week)
+        ]
+        return Recur(freq=Frequency.WEEKLY, by_weekday=by_weekday)
+    odd_days = spec.frequency == ProgramFrequency.ODD
+    by_month_day = [i for i in range(1, 32) if ((i % 2) == 1) == odd_days]
+    return Recur(freq=Frequency.MONTHLY, by_month_day=by_month_day)
+
+
+def _spec_to_series(spec: ScheduleSpec) -> RecurringSeries[ProgramEvent] | None:
+    """Convert a ScheduleSpec into a RecurringSeries, or None if inactive."""
+    recur = _build_recur(spec)
+    if recur is None:
+        return None
+
+    # Rain delay excludes upcoming days from the schedule
+    exdates = tuple(
+        spec.dtstart + datetime.timedelta(days=i) for i in range(spec.delay_days)
+    )
+
+    # Start the schedule from the previous week/cycle
+    if spec.frequency == ProgramFrequency.CYCLIC:
+        dtstart = spec.dtstart + datetime.timedelta(days=spec.synchro - spec.interval)
+    else:
+        dtstart = spec.dtstart + datetime.timedelta(days=-7)
+
+    return RecurringSeries(
+        dtstart=dtstart,
+        duration=spec.duration,
+        recur=recur,
+        factory=functools.partial(
+            ProgramEvent, spec.program_id, rrule_str=recur.as_rrule_str()
+        ),
+        exdates=exdates,
+    )
+
+
+def build_program_timeline(
+    specs: Iterable[ScheduleSpec],
+    *,
+    tzinfo: datetime.tzinfo | None = None,
+) -> ProgramTimeline:
+    """Build a ProgramTimeline from one or more schedule specifications."""
+    series = (s for spec in specs if (s := _spec_to_series(spec)) is not None)
+    return ProgramTimeline(_merge_series(series, tzinfo), tzinfo)
