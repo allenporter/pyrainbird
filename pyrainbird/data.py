@@ -895,18 +895,21 @@ class ZoneSchedule(DataClassDictMixin):
         now = datetime.datetime.now(tzinfo)
         return build_program_timeline(self._timeline_specs(now), tzinfo=tzinfo)
 
-    def _timeline_specs(self, now: datetime.datetime) -> list[ScheduleSpec]:
+    def _timeline_specs(
+        self, now: datetime.datetime, *, delay_days: int | None = None
+    ) -> list[ScheduleSpec]:
         """Return schedule specifications for this zone."""
+        effective_delay = self.delay_days if delay_days is None else delay_days
         return [
             ScheduleSpec(
-                program_id=ProgramId(program=0, zone=self.zone),
+                program_id=ProgramId(zone=self.zone),
                 frequency=self.frequency,
                 dtstart=now.replace(hour=start.hour, minute=start.minute, second=0),
                 duration=self.duration,
                 synchro=self.synchro or 0,
                 days_of_week=frozenset(self.days_of_week),
                 interval=self.period or 0,
-                delay_days=self.delay_days,
+                delay_days=effective_delay,
             )
             for start in self.starts
         ]
@@ -954,7 +957,7 @@ class Schedule(DataClassDictMixin):
         for program in self.programs:
             specs.extend(program._timeline_specs(now, delay_days=self.delay_days))
         for zone in self.zone_schedules.values():
-            specs.extend(zone._timeline_specs(now))
+            specs.extend(zone._timeline_specs(now, delay_days=self.delay_days))
         return build_program_timeline(specs, tzinfo=tzinfo)
 
     @property
@@ -970,6 +973,8 @@ class Schedule(DataClassDictMixin):
     @classmethod
     def __pre_deserialize__(cls, d: dict[Any, Any]) -> dict[Any, Any]:
         """Parse the input values from the response into a usable format."""
+        for zone_info in d.get("zoneInfo", {}).values():
+            zone_info.setdefault("controllerInfo", d.get("controllerInfo"))
         program_info = d.get("programInfo", [])
         numbered = len(program_info) > MAX_LETTER_PROGRAMS
         for prog in program_info:

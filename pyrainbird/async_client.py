@@ -688,7 +688,9 @@ class AsyncRainbirdController(RainbirdController):
 
         model = await self.get_model_and_version()
         programs = model.model_info.programs
-        programs_by_id = {prog.program: prog for prog in programs}
+        programs_by_id = {
+            prog.program: prog for prog in programs if prog.program is not None
+        }
         stations = await self.get_available_stations()
         max_stations = model.model_info.max_stations
         if not max_stations:
@@ -706,14 +708,14 @@ class AsyncRainbirdController(RainbirdController):
             )
         else:
             commands = ["00"]
-            if programs:
+            if programs_by_id:
                 # Legacy ESP-ME / TM2 Schedule Loop
                 # Program details
-                for program_id in programs:
-                    commands.append("%04x" % (0x10 | program_id.program))
+                for program_num in programs_by_id:
+                    commands.append("%04x" % (0x10 | program_num))
                 # Start times
-                for program_id in programs:
-                    commands.append("%04x" % (0x60 | program_id.program))
+                for program_num in programs_by_id:
+                    commands.append("%04x" % (0x60 | program_num))
                 # Run times per zone
                 _LOGGER.debug("Loading schedule for %d zones", max_stations)
                 for zone_page in range(math.ceil(max_stations / 2)):
