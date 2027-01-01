@@ -35,6 +35,7 @@ from pyrainbird.exceptions import (
     RainbirdDeviceNackError,
 )
 from pyrainbird.rainbird import encode_universal_schedule_commands
+from pyrainbird.timeline import ProgramId
 
 from .conftest import LENGTH, PASSWORD, REQUEST, RESPONSE, RESULT_DATA, ResponseResult
 from .fake_device import FakeRainbirdDevice
@@ -1897,7 +1898,11 @@ async def test_get_schedule_non_program_based(
         "days_of_week": [0, 1, 2, 3, 4, 5, 6],
         "period": None,
         "synchro": 0,
-        "controller_info": None,
+        "controller_info": {
+            "station_delay": 0,
+            "rain_delay": 0,
+            "rain_sensor": False,
+        },
     }
 
     # Test timeline iterates over the active zones natively!
@@ -1913,15 +1918,18 @@ async def test_get_schedule_non_program_based(
     assert len(events) == 3
     assert events[0].start == datetime.datetime(2023, 1, 1, 8, 30, 0, tzinfo=tz)
     assert events[0].end == datetime.datetime(2023, 1, 1, 8, 40, 0, tzinfo=tz)
-    assert events[0].program_id.zone == 1
+    assert events[0].program_id == ProgramId(zone=1)
+    assert events[0].program_id.name == "Zone 1"
 
     assert events[1].start == datetime.datetime(2023, 1, 1, 10, 0, 0, tzinfo=tz)
     assert events[1].end == datetime.datetime(2023, 1, 1, 10, 20, 0, tzinfo=tz)
-    assert events[1].program_id.zone == 3
+    assert events[1].program_id == ProgramId(zone=3)
+    assert events[1].program_id.name == "Zone 3"
 
     assert events[2].start == datetime.datetime(2023, 1, 1, 12, 40, 0, tzinfo=tz)
     assert events[2].end == datetime.datetime(2023, 1, 1, 13, 10, 0, tzinfo=tz)
-    assert events[2].program_id.zone == 5
+    assert events[2].program_id == ProgramId(zone=5)
+    assert events[2].program_id.name == "Zone 5"
 
 
 @freeze_time("2026-09-12 00:00:00")
