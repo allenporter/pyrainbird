@@ -721,6 +721,31 @@ class Program(DataClassDictMixin):
     numbered: bool = False
     """Whether all programs on the controller use 1-based numbers instead of letters."""
 
+    seasonal_adjust: int | None = field(
+        metadata=field_options(alias="seasonalAdjust"), default=None
+    )
+    """Seasonal adjustment percentage applied to the programmed run times."""
+
+    def _adjusted_duration(self, duration: datetime.timedelta) -> datetime.timedelta:
+        """Scale a programmed run time by the program's seasonal adjustment."""
+        adjust = self.seasonal_adjust
+        if adjust is None or adjust == 100 or adjust < 0 or adjust >= 0xFFFF:
+            return duration
+        return datetime.timedelta(
+            seconds=round(duration.total_seconds() * adjust / 100)
+        )
+
+    @property
+    def adjusted_durations(self) -> list[ZoneDuration]:
+        """Return zone durations scaled by the program's seasonal adjustment."""
+        return [
+            ZoneDuration(
+                zone=zone_duration.zone,
+                duration=self._adjusted_duration(zone_duration.duration),
+            )
+            for zone_duration in self.durations
+        ]
+
     @property
     def program_id(self) -> ProgramId:
         """Identifier of the program."""
@@ -769,9 +794,10 @@ class Program(DataClassDictMixin):
         """Return a timeline of zone events for the program."""
         specs: list[ScheduleSpec] = []
         now = datetime.datetime.now(tzinfo)
+        adjusted_durations = self.adjusted_durations
         for start in self.starts:
             dtstart = now.replace(hour=start.hour, minute=start.minute, second=0)
-            for zone_duration in self.durations:
+            for zone_duration in adjusted_durations:
                 specs.append(
                     ScheduleSpec(
                         program_id=ProgramId(
@@ -793,11 +819,11 @@ class Program(DataClassDictMixin):
 
     @property
     def duration(self) -> datetime.timedelta:
-        """Total duration of the program."""
-        total = datetime.timedelta(seconds=0)
-        for delta in self.durations:
-            total += delta.duration
-        return total
+        """Total duration of the program, adjusted for seasonal adjust."""
+        return sum(
+            (self._adjusted_duration(delta.duration) for delta in self.durations),
+            datetime.timedelta(seconds=0),
+        )
 
     @property
     def delay_days(self) -> int:

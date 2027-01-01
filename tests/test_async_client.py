@@ -2191,6 +2191,7 @@ async def test_get_schedule_esp_me3(
     assert pgm_a.program == 0
     assert pgm_a.name == "PGM A"
     assert pgm_a.frequency == ProgramFrequency.CYCLIC
+    assert pgm_a.seasonal_adjust == 45
     assert pgm_a.period == 4
     assert pgm_a.synchro == 1
     assert pgm_a.starts == [datetime.time(5, 0)]
@@ -2206,6 +2207,7 @@ async def test_get_schedule_esp_me3(
     pgm_b = schedule.programs[1]
     assert pgm_b.program == 1
     assert pgm_b.frequency == ProgramFrequency.CYCLIC
+    assert pgm_b.seasonal_adjust == 50
     assert pgm_b.period == 4
     assert pgm_b.synchro == 0
     assert pgm_b.starts == [datetime.time(3, 0)]
@@ -2214,6 +2216,7 @@ async def test_get_schedule_esp_me3(
     pgm_c = schedule.programs[2]
     assert pgm_c.program == 2
     assert pgm_c.frequency == ProgramFrequency.CYCLIC
+    assert pgm_c.seasonal_adjust == 40
     assert pgm_c.period == 3
     assert pgm_c.synchro == 0
     assert pgm_c.starts == [datetime.time(6, 0)]
@@ -2225,6 +2228,7 @@ async def test_get_schedule_esp_me3(
     pgm_d = schedule.programs[3]
     assert pgm_d.program == 3
     assert pgm_d.frequency == ProgramFrequency.CUSTOM
+    assert pgm_d.seasonal_adjust == 53
     assert pgm_d.days_of_week == set(DayOfWeek)
     assert pgm_d.starts == []
     assert pgm_d.durations == []
@@ -2239,17 +2243,17 @@ async def test_get_schedule_esp_me3(
         (
             "PGM C",
             datetime.datetime(2023, 1, 21, 6, 0, 0),
-            datetime.datetime(2023, 1, 21, 7, 0, 0),
+            datetime.datetime(2023, 1, 21, 6, 24, 0),
         ),
         (
             "PGM A",
             datetime.datetime(2023, 1, 22, 5, 0, 0),
-            datetime.datetime(2023, 1, 22, 16, 30, 0),
+            datetime.datetime(2023, 1, 22, 10, 10, 30),
         ),
         (
             "PGM C",
             datetime.datetime(2023, 1, 24, 6, 0, 0),
-            datetime.datetime(2023, 1, 24, 7, 0, 0),
+            datetime.datetime(2023, 1, 24, 6, 24, 0),
         ),
     ]
 
@@ -2281,6 +2285,7 @@ async def test_get_schedule_arc8(
     pgm_a = schedule.programs[0]
     assert pgm_a.program == 0
     assert pgm_a.frequency == ProgramFrequency.CUSTOM
+    assert pgm_a.seasonal_adjust == 100
     assert pgm_a.days_of_week == {
         DayOfWeek.MONDAY,
         DayOfWeek.WEDNESDAY,
