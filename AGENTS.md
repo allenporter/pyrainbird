@@ -18,7 +18,9 @@ These preferences are inferred from maintainer review feedback (notably `allenpo
   - `exceptions.py` — library-specific exception types used by callers for control-flow decisions
 - `tests/` — unit tests (prefer extending existing files over creating new ones)
 - `examples/` — usage examples
-- `script/` — developer helpers (`./script/test`, `./script/lint`, `./script/setup`)
+- `script/` — developer helpers (`./script/test`, `./script/lint`, `./script/setup`); these isolate `UV_PROJECT_ENVIRONMENT` / `VIRTUAL_ENV` to `.venv`, auto-bootstrap `requirements_dev.txt` when missing, and preserve shared `pre-commit` hooks across linked worktrees.
+
+Note for containers exporting a global `UV_PROJECT_ENVIRONMENT` or `VIRTUAL_ENV` (e.g., `ha-venv`): prefix `git commit` with `UV_PROJECT_ENVIRONMENT="$PWD/.venv" VIRTUAL_ENV= PATH="$PWD/.venv/bin:$PATH"` so `.pre-commit-config.yaml` hooks resolve this repo's `.venv`.
 
 ## Code base standards
 
