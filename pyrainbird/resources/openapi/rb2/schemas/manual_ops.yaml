@@ -33,3 +33,13 @@ ScanStationsRequest:
     wirepath:
       type: integer
       description: Wire path index (0 for default).
+
+SatelliteIdRequest:
+  type: object
+  required:
+    - satelliteId
+  properties:
+    satelliteId:
+      type: integer
+      format: int64
+      description: Target satellite controller ID.

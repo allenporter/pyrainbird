@@ -282,3 +282,25 @@ IsNameUniqueResponse:
   properties:
     isUnique:
       type: boolean
+
+SatelliteLastEditResponse:
+  type: object
+  properties:
+    lastEdit:
+      type: string
+      format: date-time
+
+SatelliteStatusResponse:
+  type: object
+  properties:
+    id:
+      type: integer
+      format: int64
+    name:
+      type: string
+    type:
+      type: integer
+    deviceUUID:
+      type: string
+    rB1MigrationStatus:
+      type: integer

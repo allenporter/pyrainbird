@@ -52,6 +52,12 @@ paths:
     $ref: './paths/satellites.yaml#/~1Satellite~1GetSatellite'
   /Satellite/isConnected:
     $ref: './paths/satellites.yaml#/~1Satellite~1isConnected'
+  /Satellite/v2/isConnected:
+    $ref: './paths/satellites.yaml#/~1Satellite~1v2~1isConnected'
+  /Satellite/GetLastEditById:
+    $ref: './paths/satellites.yaml#/~1Satellite~1GetLastEditById'
+  /Satellite/GetRB1MigrationDeviceList:
+    $ref: './paths/satellites.yaml#/~1Satellite~1GetRB1MigrationDeviceList'
   /Satellite/IsNameUnique:
     $ref: './paths/satellites.yaml#/~1Satellite~1IsNameUnique'
   /Satellite/ExcessAddresses:
@@ -148,6 +154,14 @@ paths:
     $ref: './paths/manual_ops.yaml#/~1ManualOps~1GetUniversal2WireLineSurvey'
   /ManualOps/GetSatelliteFirmwareVersions:
     $ref: './paths/manual_ops.yaml#/~1ManualOps~1GetSatelliteFirmwareVersions'
+  /ManualOps/PauseControllerIrrigation:
+    $ref: './paths/manual_ops.yaml#/~1ManualOps~1PauseControllerIrrigation'
+  /ManualOps/ResumeControllerIrrigation:
+    $ref: './paths/manual_ops.yaml#/~1ManualOps~1ResumeControllerIrrigation'
+  /ManualOps/FactoryReset:
+    $ref: './paths/manual_ops.yaml#/~1ManualOps~1FactoryReset'
+  /ManualOps/GetDiagnosticsSegmentInfo:
+    $ref: './paths/manual_ops.yaml#/~1ManualOps~1GetDiagnosticsSegmentInfo'
 
   # Sensors & Flow
   /Sensor/GetSensors:
@@ -196,6 +210,10 @@ paths:
     $ref: './paths/reports.yaml#/~1Report~1GetEventLogReport'
   /EventLog/AckEventLogs:
     $ref: './paths/reports.yaml#/~1EventLog~1AckEventLogs'
+  /EventLog/GetEventLogs_V2:
+    $ref: './paths/reports.yaml#/~1EventLog~1GetEventLogs_V2'
+  /EventLog/GetEventLogsBySatelliteIds_V2:
+    $ref: './paths/reports.yaml#/~1EventLog~1GetEventLogsBySatelliteIds_V2'
   /Report/GetStationRunTimeReport:
     $ref: './paths/reports.yaml#/~1Report~1GetStationRunTimeReport'
   /Report/GetMonthlyFlowReport:
@@ -244,6 +262,14 @@ paths:
     $ref: './paths/user.yaml#/~1IoT~1CreateIoTGateway'
   /LoRa/provisioning-sessions:
     $ref: './paths/user.yaml#/~1LoRa~1provisioning-sessions'
+  /LoRa/GetGateway:
+    $ref: './paths/user.yaml#/~1LoRa~1GetGateway'
+  /LoRa/GetGateways:
+    $ref: './paths/user.yaml#/~1LoRa~1GetGateways'
+  /LoRa/DeleteGateways:
+    $ref: './paths/user.yaml#/~1LoRa~1DeleteGateways'
+  /LoRa/v2/UpdateBatches:
+    $ref: './paths/user.yaml#/~1LoRa~1v2~1UpdateBatches'
 
   # Authentication & IdentityServer
   /.well-known/openid-configuration:

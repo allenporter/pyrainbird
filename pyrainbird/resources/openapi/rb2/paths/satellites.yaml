@@ -71,9 +71,10 @@
 
 /Satellite/isConnected:
   get:
+    deprecated: true
     tags: [Satellites]
-    summary: Check controller cloud connectivity
-    description: Returns online connection status for one or more satellite controllers.
+    summary: Check controller cloud connectivity (deprecated)
+    description: Returns online connection status for one or more satellite controllers. Superseded by POST /Satellite/v2/isConnected.
     parameters:
       - name: satelliteIds
         in: query
@@ -92,6 +93,62 @@
           application/json:
             schema:
               $ref: ../schemas/satellites.yaml#/ConnectionStatusListResponse
+
+/Satellite/v2/isConnected:
+  post:
+    tags: [Satellites]
+    summary: Check controller cloud connectivity (v2 batch)
+    description: Returns online connection status for a batch of satellite controller IDs.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              type: integer
+              format: int64
+            description: Array of satellite IDs to query.
+    responses:
+      '200':
+        description: Connectivity states.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/satellites.yaml#/ConnectionStatusListResponse
+
+/Satellite/GetLastEditById:
+  get:
+    tags: [Satellites]
+    summary: Get last edit timestamp for a satellite
+    parameters:
+      - name: satelliteId
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+    responses:
+      '200':
+        description: Last edit metadata.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/satellites.yaml#/SatelliteLastEditResponse
+
+/Satellite/GetRB1MigrationDeviceList:
+  get:
+    tags: [Satellites]
+    summary: List legacy Rain Bird 1.0 devices eligible for migration
+    responses:
+      '200':
+        description: List of Rain Bird 1.0 devices and migration status.
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: ../schemas/satellites.yaml#/SatelliteStatusResponse
 
 /Satellite/IsNameUnique:
   get:

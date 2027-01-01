@@ -161,3 +161,40 @@ def test_rb2_auth_and_oauth_endpoints() -> None:
     assert "/connect/revocation" in paths
     assert "/connect/introspect" in paths
     assert "/connect/endsession" in paths
+
+    # Additional IQ4 cloud endpoints
+    assert "/Satellite/v2/isConnected" in paths
+    assert paths["/Satellite/isConnected"]["get"]["deprecated"] is True
+    assert "/Satellite/GetLastEditById" in paths
+    assert "/Satellite/GetRB1MigrationDeviceList" in paths
+    assert "/ManualOps/PauseControllerIrrigation" in paths
+    assert "/ManualOps/ResumeControllerIrrigation" in paths
+    assert "/ManualOps/FactoryReset" in paths
+    factory_reset_params = [
+        p["name"] for p in paths["/ManualOps/FactoryReset"]["post"]["parameters"]
+    ]
+    assert factory_reset_params == ["satelliteId"]
+    assert "requestBody" not in paths["/ManualOps/FactoryReset"]["post"]
+
+    assert "/ManualOps/GetDiagnosticsSegmentInfo" in paths
+    diag_params = [
+        p["name"]
+        for p in paths["/ManualOps/GetDiagnosticsSegmentInfo"]["post"]["parameters"]
+    ]
+    assert diag_params == ["satelliteId", "startSegmentMapping"]
+
+    assert "/EventLog/GetEventLogs_V2" in paths
+    assert "/EventLog/GetEventLogsBySatelliteIds_V2" in paths
+
+    assert "/LoRa/GetGateway" in paths
+    assert [p["name"] for p in paths["/LoRa/GetGateway"]["get"]["parameters"]] == ["id"]
+    assert "/LoRa/GetGateways" in paths
+    assert [p["name"] for p in paths["/LoRa/GetGateways"]["get"]["parameters"]] == [
+        "siteId"
+    ]
+    assert "/LoRa/DeleteGateways" in paths
+    assert [
+        p["name"] for p in paths["/LoRa/DeleteGateways"]["delete"]["parameters"]
+    ] == ["ids"]
+    assert "requestBody" not in paths["/LoRa/DeleteGateways"]["delete"]
+    assert "/LoRa/v2/UpdateBatches" in paths

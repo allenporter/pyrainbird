@@ -181,3 +181,54 @@ AccessRequestInfoResponse:
       type: string
     requestedRole:
       type: string
+
+LoraGatewayResponse:
+  type: object
+  properties:
+    id:
+      type: integer
+      format: int64
+    siteId:
+      type: integer
+    name:
+      type: string
+    model:
+      type: string
+    appImage:
+      type: string
+    appImageURL:
+      type: string
+    appImageUpdatedAtUTC:
+      type: string
+      format: date-time
+    lastSeenUtc:
+      type: string
+      format: date-time
+    lastSeen:
+      type: string
+    devicesHeardCount:
+      type: integer
+    networkType:
+      type: integer
+    ipAddress:
+      type: string
+    powerSource:
+      type: integer
+    connectionType:
+      type: integer
+    connectionStrength:
+      type: integer
+    latitude:
+      type: number
+      format: double
+    longitude:
+      type: number
+      format: double
+    description:
+      type: string
+    siteName:
+      type: string
+    gatewayEui:
+      type: string
+    assetUUID:
+      type: string
