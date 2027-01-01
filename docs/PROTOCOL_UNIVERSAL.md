@@ -52,6 +52,7 @@ All Universal messages start with a standard header:
 
 | Manager ID | Hex Constant | Purpose |
 |-----------|-------|---------|
+| `05` | `ModulesManager` | Modules & segment mapping (`08 05`) |
 | `0C` | `universalHeaderCDT` | CDT data manager (schedules, config) |
 | `09` | `irrigationManagerHeader` | Irrigation manager |
 | `13` | `GUI_SCREEN_MANAGER_HEADER` | GUI screen manager |
@@ -106,6 +107,8 @@ Data IDs identify what configuration or runtime data to read/write:
 | 77 | `4D` | CDI_MODULE_CONFIGURATION_FLOW_SENSOR_TYPE | 1 | Flow sensor type |
 | 79 | `4F` | CDI_MODULE_CONFIGURATION_FLOW_K_FACTOR | 1 | Flow sensor K-factor |
 | 80 | `50` | CDI_MODULE_CONFIGURATION_FLOW_OFFSET | 1 | Flow sensor offset |
+| 84 | `54` | CDI_MASTER_VALVE_ADDRESS | 1 | Master valve 2-wire address (`5400`) |
+| 86 | `56` | CDI_STATION_ADDRESS | 1 | Station 2-wire addresses (`5600`) |
 
 The **rank** field indicates the index dimension — rank 0 = scalar, rank 1 = indexed by station or program, rank 2 = indexed by program×station, rank 3 = multi-dimensional.
 
@@ -217,6 +220,23 @@ Command: `220B` (GET_MODULE_INFO) / Response: `230B`
 ### AC Current Test
 - `1F50` AC_CURRENT_TEST / `2050` AC_CURRENT_TEST_RESPONSE
 - `2350` TWO_WIRE_DIAGNOSTICS / `2450` TWO_WIRE_DIAGNOSTICS_RESPONSE
+
+### Segment Mapping (`StartSegmentMapping`)
+Sent via `ModulesManager` (`05`, header `0C2000010008050000000005000000000005000000`) using payload type `0E04` (request) / `0104` (response):
+
+- **Request payload** (`3` bytes):
+  - Byte `0`: `SegmentMappingRequestType` (`0x00` = `Start`, `0x01` = `Cancel`)
+  - Bytes `1..2`: `timeDelayInMinutes` (uint16, **little-endian**)
+- **Response (`StartSegmentMappingResponse`, `0104`)**:
+  - Bytes `0..1`: `responseType` (uint16, little-endian; defaults to `0x040E` if fewer than 4 data bytes)
+  - Bytes `2..3`: `param` (uint16, little-endian; `0` indicates success)
+
+### Two-Wire Address Read (`UniTwoWireAddressResponse`)
+Reads the programmed 2-wire decoder addresses via `ControllerDataManager` (`0C`) using `CDT_DATA_BUNCH_GET_REQUEST` (`070B` / response `080B`) with two 1-indexed blocks:
+- Block 1: `MasterValveAddress` (CDT Data ID `0x0054`, wire bytes `5400`), index `[0..0]`
+- Block 2: `StationAddress` (CDT Data ID `0x0056`, wire bytes `5600`), indices `[0..stationCount-1]` (`1 <= stationCount <= 60`)
+
+The response parses into `masterValveAddress` (first element of block 1) and `stationAddresses` (list of integers from block 2).
 
 ---
 
