@@ -347,9 +347,9 @@
     max_run_times: 8
     max_station_pages: 0
     max_rain_delay_days: 30
-    max_runtime_seconds: 32400
-    max_manual_run_seconds: 32400
-    max_seasonal_adjust: 200
+    max_runtime_seconds: 345600
+    max_manual_run_seconds: 345600
+    max_seasonal_adjust: 300
     max_sensors: 0
   features:
     - PROGRAM_BASED
@@ -368,9 +368,9 @@
     max_run_times: 8
     max_station_pages: 0
     max_rain_delay_days: 30
-    max_runtime_seconds: 32400
+    max_runtime_seconds: 345600
     max_manual_run_seconds: 32400
-    max_seasonal_adjust: 200
+    max_seasonal_adjust: 300
     max_sensors: 0
   features:
     - PROGRAM_BASED
@@ -389,9 +389,9 @@
     max_run_times: 8
     max_station_pages: 0
     max_rain_delay_days: 30
-    max_runtime_seconds: 32400
+    max_runtime_seconds: 345600
     max_manual_run_seconds: 32400
-    max_seasonal_adjust: 200
+    max_seasonal_adjust: 300
     max_sensors: 0
   features:
     - PROGRAM_BASED
@@ -411,9 +411,9 @@
     max_run_times: 8
     max_station_pages: 0
     max_rain_delay_days: 30
-    max_runtime_seconds: 32400
+    max_runtime_seconds: 345600
     max_manual_run_seconds: 32400
-    max_seasonal_adjust: 200
+    max_seasonal_adjust: 300
     max_sensors: 0
   features:
     - PROGRAM_BASED
@@ -504,6 +504,10 @@
     - FLOW_SENSOR
     - UNIVERSAL_MESSAGES
 
+# Note: Asset-only / non-SIP models are excluded here because
+# RAINBIRD_MODELS is keyed by 4-digit hex local device_id:
+#   - IQ_GATEWAY (sipModel: -1, sipModelHex: "-0001")
+#   - ESP_9V (sipModel: -2, sipModelHex: "-0002", asset-only / no local or cloud comms)
 - device_id: "UNKNOWN"
   code: UNKNOWN
   name: Unknown

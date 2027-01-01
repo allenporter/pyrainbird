@@ -34,6 +34,7 @@ This page documents details about Rainbird Device types and various levels of su
 | ESP_BAT_PRO_EU | BAT-Pro EU | `0017` | ✅ | 12 | 8 | 0 | 6 | BLE (Solem) |
 | ESP_BAT_PRO_FLOW | BAT-Pro Flow | `0018` | ✅ | 12 | 8 | 0 | 6 | BLE (Solem) |
 | ESP_BAT_PRO_FLOW_EU | BAT-Pro Flow EU | `0019` | ✅ | 12 | 8 | 0 | 6 | BLE (Solem) |
+| ESP_9V | ESP-9V | `-0002` (`-2`) | ✅ | 4 | 6 | 0 | 6 | Asset-only (no local/cloud comms) |
 | MOCK_ESP_ME2 | ESP=Me2 | `0010` | ✅ | 4 | 6 | 0 | 22 | Legacy SIP (ME) |
 
 ---
@@ -61,8 +62,11 @@ the device capabilities.
 
 ### BAT-BT / BAT-PRO family (Battery Bluetooth / Solem protocol)
 - **BAT-BT**: CBOS_BT, CBOS_BT_2, CBOS_BT_4, CBOS_BT_6
-- **BAT-PRO**: ESP_BAT_PRO, ESP_BAT_PRO_EU, ESP_BAT_PRO_FLOW, ESP_BAT_PRO_FLOW_EU
+- **BAT-PRO**: ESP_BAT_PRO, ESP_BAT_PRO_EU, ESP_BAT_PRO_FLOW, ESP_BAT_PRO_FLOW_EU (cloud real-time sync uses AppSync U2 `onU2DeviceStateChangeEvent`)
 - **TBOS-BT**: TBOS_BT, TBOS_BT_LT
+
+### Asset-Only / Offline Models
+- **ESP_9V** (`sipModel: -2`, `sipModelHex: "-0002"`, `iq4Model: 0`): Tracked strictly as an offline/asset-only reference model for battery replacement reminders. It has no local SIP/BLE interface and no IQ4 cloud model.
 
 ---
 
