@@ -73,6 +73,9 @@ def test_series_groupings_and_classifications() -> None:
     assert bat_pro.is_battery_powered is True
     assert bat_pro.is_cbos_series is True
     assert bat_pro.protocol_family == ProtocolFamily.BLE_CBOS
+    assert bat_pro.maximum_run_time_seconds == 345600
+    assert bat_pro.maximum_manual_run_seconds == 345600
+    assert bat_pro.maximum_seasonal_adjust == 300
 
     # Station count is overridden per BAT-BT variant.
     assert [
