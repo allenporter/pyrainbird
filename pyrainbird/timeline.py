@@ -61,18 +61,19 @@ def format_program_name(program: int, *, numbered: bool = False) -> str:
 class ProgramId:
     """An instance of a program event or zone."""
 
-    program: int
+    program: int | None = None
     zone: int | None = None
     numbered: bool = False
 
     @property
     def name(self) -> str:
-        """Name of the program."""
+        """Name of the program or zone."""
+        if self.program is None:
+            return f"Zone {self.zone}" if self.zone is not None else "Unknown"
         name = format_program_name(self.program, numbered=self.numbered)
-        zone_name = ""
         if self.zone:
-            zone_name = f": Zone {self.zone}"
-        return f"{name}{zone_name}"
+            return f"{name}: Zone {self.zone}"
+        return name
 
 
 @dataclass

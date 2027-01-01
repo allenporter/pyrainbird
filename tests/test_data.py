@@ -937,3 +937,46 @@ def test_odd_frequency_skips_31st_and_feb_29() -> None:
         datetime.datetime(2024, 3, 29, 6, 0, 0),
         datetime.datetime(2024, 4, 1, 6, 0, 0),
     ]
+
+
+@freeze_time("2026-06-15 00:00:00")
+def test_zone_schedule_name_and_rain_delay() -> None:
+    """Verify zone-only schedules format as 'Zone N' and respect controller rain_delay."""
+    assert ProgramId(zone=3).name == "Zone 3"
+    assert ProgramId().name == "Unknown"
+
+    schedule = Schedule.from_dict(
+        {
+            "controllerInfo": {"rainDelay": 2, "rainSensor": 0},
+            "zoneInfo": {
+                1: {
+                    "zone": 1,
+                    "duration": 15,
+                    "startTime": [360],
+                    "frequency": ProgramFrequency.CUSTOM,
+                    "daysOfWeekMask": 0x7F,
+                },
+            },
+        }
+    )
+
+    zone = schedule.zone_schedules[1]
+    assert zone.controller_info is not None
+    assert zone.delay_days == 2
+
+    # June 15 and June 16 are excluded by the 2-day rain delay; June 17 runs
+    for timeline in (schedule.timeline, zone.timeline):
+        events = list(
+            timeline.overlapping(
+                datetime.datetime(2026, 6, 15, 0, 0, 0),
+                datetime.datetime(2026, 6, 18, 0, 0, 0),
+            )
+        )
+        assert [(e.program_id, e.program_id.name, e.start, e.end) for e in events] == [
+            (
+                ProgramId(zone=1),
+                "Zone 1",
+                datetime.datetime(2026, 6, 17, 6, 0, 0),
+                datetime.datetime(2026, 6, 17, 6, 15, 0),
+            ),
+        ]
