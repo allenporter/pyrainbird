@@ -68,6 +68,110 @@
       '200':
         description: Events acknowledged.
 
+/EventLog/GetEventLogs_V2:
+  post:
+    tags: [Reports & Events]
+    summary: Query execution event logs (v2)
+    parameters:
+      - name: startTime
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - name: endTime
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - name: types
+        in: query
+        required: true
+        schema:
+          type: integer
+          default: 15
+      - name: includeAcknowledged
+        in: query
+        required: true
+        schema:
+          type: boolean
+          default: true
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              type: integer
+              format: int64
+            description: Array of site IDs (empty array for all sites).
+    responses:
+      '200':
+        description: List of event logs.
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: ../schemas/reports.yaml#/EventLogResponse
+
+/EventLog/GetEventLogsBySatelliteIds_V2:
+  post:
+    tags: [Reports & Events]
+    summary: Query execution event logs by satellite IDs (v2)
+    parameters:
+      - name: startTime
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - name: endTime
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - name: types
+        in: query
+        required: true
+        schema:
+          type: integer
+          default: 15
+      - name: includeAcknowledgedAlarms
+        in: query
+        required: true
+        schema:
+          type: boolean
+          default: true
+      - name: includeAcknowledgedWarnings
+        in: query
+        required: true
+        schema:
+          type: boolean
+          default: true
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              type: integer
+              format: int64
+            description: Array of satellite IDs.
+    responses:
+      '200':
+        description: List of event logs.
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: ../schemas/reports.yaml#/EventLogResponse
+
 /Report/GetStationRunTimeReport:
   post:
     tags: [Reports & Events]

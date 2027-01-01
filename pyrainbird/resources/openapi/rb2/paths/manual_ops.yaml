@@ -293,3 +293,68 @@
           application/json:
             schema:
               $ref: ../schemas/satellites.yaml#/SatelliteFirmwareVersionResponse
+
+/ManualOps/PauseControllerIrrigation:
+  post:
+    tags: [Manual Operations]
+    summary: Pause active controller irrigation
+    description: Pauses active irrigation on a satellite without cancelling the execution queue.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/manual_ops.yaml#/SatelliteIdRequest
+    responses:
+      '200':
+        description: Irrigation paused.
+
+/ManualOps/ResumeControllerIrrigation:
+  post:
+    tags: [Manual Operations]
+    summary: Resume paused controller irrigation
+    description: Resumes previously paused irrigation on a satellite.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/manual_ops.yaml#/SatelliteIdRequest
+    responses:
+      '200':
+        description: Irrigation resumed.
+
+/ManualOps/FactoryReset:
+  post:
+    tags: [Manual Operations]
+    summary: Trigger controller factory reset
+    parameters:
+      - name: satelliteId
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+    responses:
+      '200':
+        description: Factory reset requested.
+
+/ManualOps/GetDiagnosticsSegmentInfo:
+  post:
+    tags: [Manual Operations]
+    summary: Request 2-wire diagnostic segment information
+    parameters:
+      - name: satelliteId
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: startSegmentMapping
+        in: query
+        required: true
+        schema:
+          type: boolean
+    responses:
+      '200':
+        description: Diagnostic segment information requested.

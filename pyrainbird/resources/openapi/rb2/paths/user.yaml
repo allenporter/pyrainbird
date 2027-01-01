@@ -302,3 +302,71 @@
           application/json:
             schema:
               $ref: ../schemas/user.yaml#/LoraProvisioningSessionResponse
+
+/LoRa/GetGateway:
+  get:
+    tags: [IoT & LoRa]
+    summary: Get LoRa gateway details
+    parameters:
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: integer
+    responses:
+      '200':
+        description: LoRa gateway details.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/user.yaml#/LoraGatewayResponse
+
+/LoRa/GetGateways:
+  get:
+    tags: [IoT & LoRa]
+    summary: List LoRa gateways
+    parameters:
+      - name: siteId
+        in: query
+        required: false
+        schema:
+          type: integer
+    responses:
+      '200':
+        description: List of LoRa gateways.
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: ../schemas/user.yaml#/LoraGatewayResponse
+
+/LoRa/DeleteGateways:
+  delete:
+    tags: [IoT & LoRa]
+    summary: Delete LoRa gateways
+    parameters:
+      - name: ids
+        in: query
+        required: true
+        schema:
+          type: array
+          items:
+            type: integer
+    responses:
+      '200':
+        description: Gateways deleted.
+
+/LoRa/v2/UpdateBatches:
+  patch:
+    tags: [IoT & LoRa]
+    summary: Update LoRa gateway settings via JSON Patch
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/common.yaml#/UpdateBatchRequest
+    responses:
+      '200':
+        description: Batch update applied.

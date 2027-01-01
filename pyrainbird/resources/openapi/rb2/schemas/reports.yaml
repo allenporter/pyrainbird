@@ -6,23 +6,39 @@ EventLogResponse:
     id:
       type: integer
       format: int64
+    type:
+      type: integer
+      description: Event category bitmask/type.
+    timestamp:
+      type: string
+      format: date-time
+    siteId:
+      type: integer
+      format: int64
+    siteName:
+      type: string
+    source:
+      type: string
     satelliteId:
       type: integer
       format: int64
-    eventCode:
+    satelliteName:
+      type: string
+    eventNumber:
       type: integer
       description: Event identifier (e.g. 97=Station On, 98=Station Off, 15000=Irrigation Completed).
-    eventTimestamp:
-      type: string
-      format: date-time
     eventParameter1:
       type: integer
       description: Context parameter (e.g. station number).
-    eventParameter2:
-      type: integer
-    message:
+    lastLogRetrieveTime:
       type: string
-    isAcknowledged:
+      format: date-time
+    description:
+      type: string
+    flow_lps:
+      type: number
+      format: double
+    ack:
       type: boolean
 
 StationRunTimeReportResponse:
