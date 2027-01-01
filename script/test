@@ -8,6 +8,13 @@ cd "$(dirname "$0")/.."
 echo "==> Running tests..."
 
 if command -v uv >/dev/null 2>&1; then
+  export UV_PROJECT_ENVIRONMENT="$PWD/.venv"
+  export VIRTUAL_ENV="$PWD/.venv"
+  if [ ! -x ".venv/bin/pytest" ]; then
+    echo "==> Syncing virtual environment and dev dependencies..."
+    uv sync --all-extras
+    uv pip install -r requirements_dev.txt
+  fi
   uv run pytest "$@"
 else
   pytest "$@"
