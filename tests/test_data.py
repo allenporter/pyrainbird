@@ -943,7 +943,7 @@ def test_odd_frequency_skips_31st_and_feb_29() -> None:
 def test_zone_schedule_name_and_rain_delay() -> None:
     """Verify zone-only schedules format as 'Zone N' and respect controller rain_delay."""
     assert ProgramId(zone=3).name == "Zone 3"
-    assert ProgramId().name == ""
+    assert ProgramId().name == "Unknown"
 
     schedule = Schedule.from_dict(
         {
