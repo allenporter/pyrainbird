@@ -882,3 +882,58 @@ def test_schedule_from_dict_seasonal_adjust() -> None:
             datetime.datetime(2026, 1, 1, 3, 37, 24),
         ),
     ]
+
+
+@freeze_time("2024-01-25 00:00:00")
+def test_odd_frequency_skips_31st_and_feb_29() -> None:
+    """Verify ODD schedules skip the 31st of every month and Feb 29 in leap years."""
+    program = Program(
+        program=0,
+        frequency=ProgramFrequency.ODD,
+        starts=[datetime.time(6, 0)],
+        durations=[ZoneDuration(zone=1, duration=datetime.timedelta(minutes=15))],
+    )
+
+    jan_to_feb = [
+        e.start
+        for e in program.timeline.overlapping(
+            datetime.datetime(2024, 1, 27, 0, 0, 0),
+            datetime.datetime(2024, 2, 4, 0, 0, 0),
+        )
+    ]
+    assert jan_to_feb == [
+        datetime.datetime(2024, 1, 27, 6, 0, 0),
+        datetime.datetime(2024, 1, 29, 6, 0, 0),
+        # Jan 31 skipped
+        datetime.datetime(2024, 2, 1, 6, 0, 0),
+        datetime.datetime(2024, 2, 3, 6, 0, 0),
+    ]
+
+    feb_to_mar = [
+        e.start
+        for e in program.timeline.overlapping(
+            datetime.datetime(2024, 2, 25, 0, 0, 0),
+            datetime.datetime(2024, 3, 4, 0, 0, 0),
+        )
+    ]
+    assert feb_to_mar == [
+        datetime.datetime(2024, 2, 25, 6, 0, 0),
+        datetime.datetime(2024, 2, 27, 6, 0, 0),
+        # Feb 29 (leap day) skipped
+        datetime.datetime(2024, 3, 1, 6, 0, 0),
+        datetime.datetime(2024, 3, 3, 6, 0, 0),
+    ]
+
+    # 29th of non-February months still runs, 31st still skipped
+    mar_end = [
+        e.start
+        for e in program.timeline.overlapping(
+            datetime.datetime(2024, 3, 27, 0, 0, 0),
+            datetime.datetime(2024, 4, 2, 0, 0, 0),
+        )
+    ]
+    assert mar_end == [
+        datetime.datetime(2024, 3, 27, 6, 0, 0),
+        datetime.datetime(2024, 3, 29, 6, 0, 0),
+        datetime.datetime(2024, 4, 1, 6, 0, 0),
+    ]

@@ -1570,7 +1570,6 @@ async def test_odd_schedule(
         datetime.datetime(2023, 1, 25, 4, 0, 0),
         datetime.datetime(2023, 1, 27, 4, 0, 0),
         datetime.datetime(2023, 1, 29, 4, 0, 0),
-        datetime.datetime(2023, 1, 31, 4, 0, 0),
         datetime.datetime(2023, 2, 1, 4, 0, 0),
         datetime.datetime(2023, 2, 3, 4, 0, 0),
     ]

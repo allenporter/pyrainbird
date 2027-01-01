@@ -6,6 +6,7 @@ the logic for interpreting recurring events for the Rain Bird controller.
 
 from __future__ import annotations
 
+import calendar
 import datetime
 import functools
 import logging
@@ -179,8 +180,10 @@ def _build_recur(spec: ScheduleSpec) -> Recur | None:
             WeekdayValue(RRULE_WEEKDAY[day]) for day in sorted(spec.days_of_week)
         ]
         return Recur(freq=Frequency.WEEKLY, by_weekday=by_weekday)
+    # Rain Bird ODD schedules skip the 31st (and Feb 29 via exdates below)
+    # to avoid watering on two consecutive days.
     odd_days = spec.frequency == ProgramFrequency.ODD
-    by_month_day = [i for i in range(1, 32) if ((i % 2) == 1) == odd_days]
+    by_month_day = [i for i in range(1, 31) if ((i % 2) == 1) == odd_days]
     return Recur(freq=Frequency.MONTHLY, by_month_day=by_month_day)
 
 
@@ -191,9 +194,13 @@ def _spec_to_series(spec: ScheduleSpec) -> RecurringSeries[ProgramEvent] | None:
         return None
 
     # Rain delay excludes upcoming days from the schedule
-    exdates = tuple(
+    exdates = [
         spec.dtstart + datetime.timedelta(days=i) for i in range(spec.delay_days)
-    )
+    ]
+    if spec.frequency == ProgramFrequency.ODD:
+        for year in (spec.dtstart.year, spec.dtstart.year + 1):
+            if calendar.isleap(year):
+                exdates.append(spec.dtstart.replace(year=year, month=2, day=29))
 
     # Start the schedule from the previous week/cycle
     if spec.frequency == ProgramFrequency.CYCLIC:
@@ -208,7 +215,7 @@ def _spec_to_series(spec: ScheduleSpec) -> RecurringSeries[ProgramEvent] | None:
         factory=functools.partial(
             ProgramEvent, spec.program_id, rrule_str=recur.as_rrule_str()
         ),
-        exdates=exdates,
+        exdates=tuple(exdates),
     )
 
 
