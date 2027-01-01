@@ -17,20 +17,16 @@ Protocol Overview:
    replies with a `connection_ack` containing connection keep-alive timeout configuration.
 
 3. Subscription Registration:
-   Once the connection is established, the client starts the subscription by sending a `start`
-   type message. The subscription query is:
-     subscription onUpdateDeviceStateTable($PK : String!) {
-       onUpdateDeviceStateTable(PK: $PK) {
-         PK
-         SK
-         Data
-         TimeStamp
-       }
-     }
-   - `PK` represents the Partition Key (the satellite's `device_uuid`, i.e.
-     `deviceUUID` from `Satellite/GetSatelliteList` or `asset.uuid` from
-     `Satellite/GetSatellite`, not `ioTGatewayUUID`).
-   - `SK` represents the Sort Key (indicating the type of status/update).
+   Once the connection is established, the client starts the legacy
+   `onUpdateDeviceStateTable($PK: String!)` subscription by sending a `start`
+   type message, and optionally starts `onU2DeviceStateChangeEvent($deviceUUID: String!)`
+   when `subscribe_u2=True`:
+     - `PK` / `deviceUUID` represents the satellite's `device_uuid`, i.e.
+       `deviceUUID` from `Satellite/GetSatelliteList` or `asset.uuid` from
+       `Satellite/GetSatellite`, not `ioTGatewayUUID`.
+     - `SK` represents the Sort Key in the legacy stream (indicating the type of status/update).
+     - U2 is used for `SeriesBatPro` controllers (`ESP_BAT_PRO*`, cloud model IDs 83–86).
+       `subscribe_u2` stays opt-in so `AsyncRainbirdCloudStream` does not issue implicit REST calls.
 
 4. Message Handling:
    - `ka`: Keep-alive message sent periodically by the server to maintain the connection.
@@ -51,6 +47,8 @@ from pyrainbird.exceptions import RainbirdAuthException
 
 from .models import (
     SUBSCRIBE_DEVICE_STATE_QUERY,
+    SUBSCRIBE_U2_DEVICE_STATE_QUERY,
+    BatteryLevelStateEvent,
     CloudStreamEvent,
     CloudStreamMessageType,
     CloudStreamSortKey,
@@ -58,6 +56,7 @@ from .models import (
     ConnectionStatusEvent,
     DeviceStateRecord,
     GenericCloudStreamEvent,
+    RainDelayStateEvent,
     RainSensorStateData,
     RainSensorStateEvent,
     RssiData,
@@ -68,6 +67,9 @@ from .models import (
     SubscriptionExtensions,
     SubscriptionQueryData,
     SubscriptionStartPayload,
+    U2DeviceStateEvent,
+    U2DeviceStateRecord,
+    U2StateType,
     WebSocketMessage,
 )
 
@@ -94,6 +96,8 @@ class AsyncRainbirdCloudStream:
         satellite_id: int,
         device_uuid: str,
         session: aiohttp.ClientSession,
+        *,
+        subscribe_u2: bool = False,
     ) -> None:
         """Initialize the real-time cloud stream manager.
 
@@ -102,11 +106,16 @@ class AsyncRainbirdCloudStream:
         `CloudSatelliteDetails.device_uuid` (`deviceUUID` from
         `Satellite/GetSatelliteList` or `asset.uuid` from
         `Satellite/GetSatellite`, not `ioTGatewayUUID`).
+
+        `subscribe_u2` is opt-in (default `False`) and additionally registers
+        `onU2DeviceStateChangeEvent` on the same WebSocket; enable it for
+        `ESP_BAT_PRO*` controllers (`CloudSatellite.type` in `{83, 84, 85, 86}`).
         """
         self._token_provider = token_provider
         self._satellite_id = satellite_id
         self._device_uuid = device_uuid
         self._session = session
+        self._subscribe_u2 = subscribe_u2
         self._force_refresh_token = False
 
     def _get_connection_url(self, token: str) -> str:
@@ -120,14 +129,79 @@ class AsyncRainbirdCloudStream:
         # AppSync requires payload to be base64-encoded '{}' -> 'e30='
         return f"{WS_ENDPOINT}?header={headers_b64}&payload=e30="
 
+    def _parse_u2_event(self, u2_payload: dict[str, Any]) -> CloudStreamEvent | None:
+        """Parse a pushed OnU2DeviceStateChangeEvent message payload."""
+        try:
+            record = U2DeviceStateRecord.from_dict(u2_payload)
+        except (ValueError, TypeError) as err:
+            _LOGGER.warning("Failed to parse U2 device state record: %s", err)
+            return None
+
+        updated_at = record.updated_at
+        device_uuid = record.device_uuid or self._device_uuid
+        state_type = record.state_type or ""
+
+        if (
+            state_type in (U2StateType.STATION_ON, U2StateType.STATION_OFF)
+            and record.station is not None
+            and record.station.station_num is not None
+        ):
+            is_active = state_type == U2StateType.STATION_ON
+            return StationStateEvent(
+                satellite_id=self._satellite_id,
+                device_uuid=device_uuid,
+                updated_at=updated_at,
+                zone=record.station.station_num,
+                data=StationStateData(
+                    state=1 if is_active else 0,
+                    remain_sec=record.station.watering_time_seconds or 0,
+                    program_number=record.station.program_num,
+                ),
+            )
+
+        if state_type == U2StateType.RAIN_DELAY and record.rain_delay is not None:
+            return RainDelayStateEvent(
+                satellite_id=self._satellite_id,
+                device_uuid=device_uuid,
+                updated_at=updated_at,
+                days_remaining=record.rain_delay.days_remaining or 0,
+                is_active=bool(record.rain_delay.is_active),
+            )
+
+        if (
+            state_type == U2StateType.BATTERY_LEVEL
+            and record.device_health is not None
+            and record.device_health.battery_level is not None
+        ):
+            return BatteryLevelStateEvent(
+                satellite_id=self._satellite_id,
+                device_uuid=device_uuid,
+                updated_at=updated_at,
+                battery_level=record.device_health.battery_level,
+            )
+
+        return U2DeviceStateEvent(
+            satellite_id=self._satellite_id,
+            device_uuid=device_uuid,
+            updated_at=updated_at,
+            state_type=state_type,
+            record=record,
+        )
+
     def _parse_event(self, data: dict[str, Any]) -> CloudStreamEvent | None:
         """Parse a pushed GraphQL subscription message payload."""
         if not isinstance(data, dict):
             return None
 
-        device_state = (
-            data.get("payload", {}).get("data", {}).get("onUpdateDeviceStateTable")
-        )
+        payload_data = data.get("payload", {}).get("data", {})
+        if not isinstance(payload_data, dict):
+            return None
+
+        u2_state = payload_data.get("onU2DeviceStateChangeEvent")
+        if isinstance(u2_state, dict):
+            return self._parse_u2_event(u2_state)
+
+        device_state = payload_data.get("onUpdateDeviceStateTable")
         if not isinstance(device_state, dict):
             return None
 
@@ -300,6 +374,22 @@ class AsyncRainbirdCloudStream:
                                     payload=start_payload.to_dict(),
                                 )
                                 await ws.send_json(sub_message.to_dict())
+
+                                if self._subscribe_u2:
+                                    u2_query_data = SubscriptionQueryData(
+                                        query=SUBSCRIBE_U2_DEVICE_STATE_QUERY,
+                                        variables={"deviceUUID": self._device_uuid},
+                                    )
+                                    u2_start_payload = SubscriptionStartPayload(
+                                        data=json.dumps(u2_query_data.to_dict()),
+                                        extensions=extensions,
+                                    )
+                                    u2_sub_message = WebSocketMessage(
+                                        id="sub_u2_device_state",
+                                        type=CloudStreamMessageType.START,
+                                        payload=u2_start_payload.to_dict(),
+                                    )
+                                    await ws.send_json(u2_sub_message.to_dict())
 
                             elif msg_type == CloudStreamMessageType.DATA:
                                 event = self._parse_event(data)

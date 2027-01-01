@@ -24,6 +24,79 @@ subscription onUpdateDeviceStateTable($PK : String!) {
 }
 """.strip()
 
+SUBSCRIBE_U2_DEVICE_STATE_QUERY = """
+subscription OnU2DeviceStateChangeEvent($deviceUUID: String!) {
+  onU2DeviceStateChangeEvent(deviceUUID: $deviceUUID) {
+    deviceUUID
+    contractName
+    domain
+    scope
+    stateType
+    entityKey
+    messageReceivedAtEpochMs
+    schemaVersion
+    station {
+      programNum
+      stationNum
+      wateringTimeSeconds
+      cycleTimeSeconds
+      isActive
+      endedEpochMs
+      messageCorrelationID
+    }
+    rasterTest {
+      isRasterTestActive
+      messageCorrelationID
+    }
+    rasterStatusReport {
+      isActive
+      rasterType
+      progress
+      deviceUnderTestType
+      deviceUnderTestIndex
+      rasterCompleteTimestamp
+      shortedMVs
+      shortedPumps
+      shortedStations
+      openMVs
+      openStations
+      messageCorrelationID
+    }
+    irrigationQueue {
+      pageIndex
+      messageReceivedAtEpochMs
+      areMorePages
+      numValidRecords
+      stationStatus {
+        station
+        stationState
+        program
+        source
+        remainingWateringTime
+        remainingStateTime
+      }
+    }
+    weatherSensor {
+      sensorIndex
+      sensorType
+      isActiveCurrent
+      isActiveSettled
+      sensorTimestampEpochMs
+      messageCorrelationID
+    }
+    rainDelay {
+      daysRemaining
+      isActive
+      messageCorrelationID
+    }
+    deviceHealth {
+      batteryLevel
+      messageCorrelationID
+    }
+  }
+}
+""".strip()
+
 
 @dataclass
 class WebSocketMessage(DataClassDictMixin):
@@ -268,6 +341,255 @@ class GenericCloudStreamEvent(CloudStreamEvent):
 
     event_key: str
     raw_data: str | None
+
+
+class U2StateType(enum.StrEnum):
+    """State types pushed by the AppSync OnU2DeviceStateChangeEvent subscription."""
+
+    STATION_ON = "STATION_ON"
+    STATION_OFF = "STATION_OFF"
+    STATION_CYCLE_START = "STATION_CYCLE_START"
+    STATION_CYCLE_END = "STATION_CYCLE_END"
+    STATION_SOAK_START = "STATION_SOAK_START"
+    STATION_SOAK_END = "STATION_SOAK_END"
+    PROGRAM_START = "PROGRAM_START"
+    PROGRAM_COMPLETE = "PROGRAM_COMPLETE"
+    RAIN_DELAY = "RAIN_DELAY"
+    MASTER_VALVE_OPEN = "MASTER_VALVE_OPEN"
+    IRRIGATION_STATUS = "IRRIGATION_STATUS"
+    IRRIGATION_QUEUE = "IRRIGATION_QUEUE"
+    RASTER_TEST = "RASTER_TEST"
+    RASTER_STATUS_REPORT = "RASTER_STATUS_REPORT"
+    WEATHER_SENSOR = "WEATHER_SENSOR"
+    CONTROLLER_DATA_UPDATE = "CONTROLLER_DATA_UPDATE"
+    CONFIG_RESET = "CONFIG_RESET"
+    BATTERY_LEVEL = "BATTERY_LEVEL"
+
+
+@dataclass
+class U2StationData(DataClassDictMixin):
+    """Station state payload in a U2 real-time event."""
+
+    program_num: int | None = field(
+        default=None, metadata=field_options(alias="programNum")
+    )
+    station_num: int | None = field(
+        default=None, metadata=field_options(alias="stationNum")
+    )
+    watering_time_seconds: int | None = field(
+        default=None, metadata=field_options(alias="wateringTimeSeconds")
+    )
+    cycle_time_seconds: int | None = field(
+        default=None, metadata=field_options(alias="cycleTimeSeconds")
+    )
+    is_active: bool | None = field(
+        default=None, metadata=field_options(alias="isActive")
+    )
+    ended_epoch_ms: int | None = field(
+        default=None, metadata=field_options(alias="endedEpochMs")
+    )
+
+
+@dataclass
+class U2RainDelayData(DataClassDictMixin):
+    """Rain delay payload in a U2 real-time event."""
+
+    days_remaining: int | None = field(
+        default=None, metadata=field_options(alias="daysRemaining")
+    )
+    is_active: bool | None = field(
+        default=None, metadata=field_options(alias="isActive")
+    )
+
+
+@dataclass
+class U2DeviceHealthData(DataClassDictMixin):
+    """Device health payload in a U2 real-time event."""
+
+    battery_level: int | None = field(
+        default=None, metadata=field_options(alias="batteryLevel")
+    )
+
+
+@dataclass
+class U2WeatherSensorData(DataClassDictMixin):
+    """Weather sensor payload in a U2 real-time event."""
+
+    sensor_index: int | None = field(
+        default=None, metadata=field_options(alias="sensorIndex")
+    )
+    sensor_type: str | None = field(
+        default=None, metadata=field_options(alias="sensorType")
+    )
+    is_active_current: bool | None = field(
+        default=None, metadata=field_options(alias="isActiveCurrent")
+    )
+    is_active_settled: bool | None = field(
+        default=None, metadata=field_options(alias="isActiveSettled")
+    )
+    sensor_timestamp_epoch_ms: int | None = field(
+        default=None, metadata=field_options(alias="sensorTimestampEpochMs")
+    )
+
+
+@dataclass
+class U2RasterTestData(DataClassDictMixin):
+    """Raster test state payload in a U2 real-time event."""
+
+    is_raster_test_active: bool | None = field(
+        default=None, metadata=field_options(alias="isRasterTestActive")
+    )
+    message_correlation_id: str | None = field(
+        default=None, metadata=field_options(alias="messageCorrelationID")
+    )
+
+
+@dataclass
+class U2RasterStatusReportData(DataClassDictMixin):
+    """Raster test status report payload in a U2 real-time event."""
+
+    is_active: bool | None = field(
+        default=None, metadata=field_options(alias="isActive")
+    )
+    raster_type: str | None = field(
+        default=None, metadata=field_options(alias="rasterType")
+    )
+    progress: int | None = None
+    device_under_test_type: str | None = field(
+        default=None, metadata=field_options(alias="deviceUnderTestType")
+    )
+    device_under_test_index: int | None = field(
+        default=None, metadata=field_options(alias="deviceUnderTestIndex")
+    )
+    raster_complete_timestamp: int | None = field(
+        default=None, metadata=field_options(alias="rasterCompleteTimestamp")
+    )
+    shorted_mvs: list[bool] | None = field(
+        default=None, metadata=field_options(alias="shortedMVs")
+    )
+    shorted_pumps: list[bool] | None = field(
+        default=None, metadata=field_options(alias="shortedPumps")
+    )
+    shorted_stations: list[bool] | None = field(
+        default=None, metadata=field_options(alias="shortedStations")
+    )
+    open_mvs: list[bool] | None = field(
+        default=None, metadata=field_options(alias="openMVs")
+    )
+    open_stations: list[bool] | None = field(
+        default=None, metadata=field_options(alias="openStations")
+    )
+    message_correlation_id: str | None = field(
+        default=None, metadata=field_options(alias="messageCorrelationID")
+    )
+
+
+@dataclass
+class U2IrrigationQueueStationStatus(DataClassDictMixin):
+    """Single station entry in a U2 irrigation queue page."""
+
+    station: int | None = None
+    station_state: str | None = field(
+        default=None, metadata=field_options(alias="stationState")
+    )
+    program: str | None = None
+    source: str | None = None
+    remaining_watering_time: int | None = field(
+        default=None, metadata=field_options(alias="remainingWateringTime")
+    )
+    remaining_state_time: int | None = field(
+        default=None, metadata=field_options(alias="remainingStateTime")
+    )
+
+
+@dataclass
+class U2IrrigationQueuePageData(DataClassDictMixin):
+    """Irrigation queue page payload in a U2 real-time event."""
+
+    page_index: int | None = field(
+        default=None, metadata=field_options(alias="pageIndex")
+    )
+    message_received_at_epoch_ms: int | None = field(
+        default=None, metadata=field_options(alias="messageReceivedAtEpochMs")
+    )
+    are_more_pages: bool | None = field(
+        default=None, metadata=field_options(alias="areMorePages")
+    )
+    num_valid_records: int | None = field(
+        default=None, metadata=field_options(alias="numValidRecords")
+    )
+    station_status: list[U2IrrigationQueueStationStatus] | None = field(
+        default=None, metadata=field_options(alias="stationStatus")
+    )
+
+
+@dataclass
+class U2DeviceStateRecord(DataClassDictMixin):
+    """Represents a typed event pushed by onU2DeviceStateChangeEvent."""
+
+    device_uuid: str | None = field(
+        default=None, metadata=field_options(alias="deviceUUID")
+    )
+    state_type: str | None = field(
+        default=None, metadata=field_options(alias="stateType")
+    )
+    message_received_at_epoch_ms: int | None = field(
+        default=None, metadata=field_options(alias="messageReceivedAtEpochMs")
+    )
+    station: U2StationData | None = None
+    raster_test: U2RasterTestData | None = field(
+        default=None, metadata=field_options(alias="rasterTest")
+    )
+    raster_status_report: U2RasterStatusReportData | None = field(
+        default=None, metadata=field_options(alias="rasterStatusReport")
+    )
+    rain_delay: U2RainDelayData | None = field(
+        default=None, metadata=field_options(alias="rainDelay")
+    )
+    device_health: U2DeviceHealthData | None = field(
+        default=None, metadata=field_options(alias="deviceHealth")
+    )
+    weather_sensor: U2WeatherSensorData | None = field(
+        default=None, metadata=field_options(alias="weatherSensor")
+    )
+    irrigation_queue: U2IrrigationQueuePageData | None = field(
+        default=None, metadata=field_options(alias="irrigationQueue")
+    )
+
+    @property
+    def updated_at(self) -> datetime.datetime:
+        """Get the record updated_at datetime from epoch ms, falling back to UTC now."""
+        if self.message_received_at_epoch_ms:
+            try:
+                return datetime.datetime.fromtimestamp(
+                    self.message_received_at_epoch_ms / 1000.0, datetime.UTC
+                )
+            except (ValueError, OSError, OverflowError):
+                pass
+        return datetime.datetime.now(datetime.UTC)
+
+
+@dataclass
+class RainDelayStateEvent(CloudStreamEvent):
+    """Fired when controller rain delay changes (U2 real-time stream)."""
+
+    days_remaining: int
+    is_active: bool
+
+
+@dataclass
+class BatteryLevelStateEvent(CloudStreamEvent):
+    """Fired when battery-powered controller health reports battery level."""
+
+    battery_level: int
+
+
+@dataclass
+class U2DeviceStateEvent(CloudStreamEvent):
+    """Fired for U2 real-time device state events (queue, weather sensor, raster, etc.)."""
+
+    state_type: str
+    record: U2DeviceStateRecord
 
 
 def deserialize_hhmmss(val: str | None) -> datetime.timedelta:

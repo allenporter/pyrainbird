@@ -18,11 +18,15 @@ from aiohttp.test_utils import TestClient
 from pyrainbird.async_client import RainbirdTokenProvider
 from pyrainbird.cloud import (
     AsyncRainbirdCloudStream,
+    BatteryLevelStateEvent,
     ConnectionStatusEvent,
     GenericCloudStreamEvent,
+    RainDelayStateEvent,
     RainSensorStateEvent,
     RssiStateEvent,
     StationStateEvent,
+    U2DeviceStateEvent,
+    U2StateType,
 )
 from pyrainbird.exceptions import RainbirdAuthException
 
@@ -856,3 +860,250 @@ async def test_stream_connection_error_retry_backoff() -> None:
     assert token_provider.calls == 2
     assert "refreshed_token" in token_provider.token
     mock_sleep.assert_called_once()
+
+
+def test_parse_u2_events() -> None:
+    """Test parsing typed U2 AppSync events (station, rain delay, battery, queue)."""
+    token_provider = MockTokenProvider("test_token")
+    mock_client = mock.MagicMock(spec=aiohttp.ClientSession)
+    stream = AsyncRainbirdCloudStream(
+        token_provider,
+        527302,
+        "7b1ad1ef-91df-4e50-9004-269c139c681c",
+        mock_client,
+        subscribe_u2=True,
+    )
+
+    # 1. Station ON event -> StationStateEvent
+    station_event = stream._parse_event(
+        {
+            "payload": {
+                "data": {
+                    "onU2DeviceStateChangeEvent": {
+                        "deviceUUID": "7b1ad1ef-91df-4e50-9004-269c139c681c",
+                        "stateType": "STATION_ON",
+                        "messageReceivedAtEpochMs": 1767225600000,
+                        "station": {
+                            "programNum": 1,
+                            "stationNum": 3,
+                            "wateringTimeSeconds": 600,
+                            "isActive": True,
+                        },
+                    }
+                }
+            }
+        }
+    )
+    assert isinstance(station_event, StationStateEvent)
+    assert station_event.zone == 3
+    assert station_event.is_watering is True
+    assert station_event.remaining_seconds == 600
+    assert station_event.program_number == 1
+
+    # 1b. Station OFF event -> StationStateEvent(is_watering=False) regardless of isActive
+    station_off_event = stream._parse_event(
+        {
+            "payload": {
+                "data": {
+                    "onU2DeviceStateChangeEvent": {
+                        "deviceUUID": "7b1ad1ef-91df-4e50-9004-269c139c681c",
+                        "stateType": "STATION_OFF",
+                        "messageReceivedAtEpochMs": 1767225600000,
+                        "station": {
+                            "programNum": 1,
+                            "stationNum": 3,
+                            "wateringTimeSeconds": 0,
+                            "isActive": True,
+                        },
+                        "rainDelay": None,
+                        "deviceHealth": None,
+                    }
+                }
+            }
+        }
+    )
+    assert isinstance(station_off_event, StationStateEvent)
+    assert station_off_event.zone == 3
+    assert station_off_event.is_watering is False
+
+    # 1c. Cycle/soak event -> U2DeviceStateEvent (not falsely marked as station off)
+    soak_event = stream._parse_event(
+        {
+            "payload": {
+                "data": {
+                    "onU2DeviceStateChangeEvent": {
+                        "deviceUUID": "7b1ad1ef-91df-4e50-9004-269c139c681c",
+                        "stateType": "STATION_SOAK_START",
+                        "messageReceivedAtEpochMs": 1767225600000,
+                        "station": {"programNum": 1, "stationNum": 3},
+                    }
+                }
+            }
+        }
+    )
+    assert isinstance(soak_event, U2DeviceStateEvent)
+    assert soak_event.state_type == U2StateType.STATION_SOAK_START
+
+    # 2. Rain delay event (including explicit GraphQL nulls) -> RainDelayStateEvent
+    rain_delay_event = stream._parse_event(
+        {
+            "payload": {
+                "data": {
+                    "onU2DeviceStateChangeEvent": {
+                        "deviceUUID": "7b1ad1ef-91df-4e50-9004-269c139c681c",
+                        "stateType": "RAIN_DELAY",
+                        "messageReceivedAtEpochMs": 1767225600000,
+                        "station": None,
+                        "rainDelay": {"daysRemaining": 3, "isActive": True},
+                    }
+                }
+            }
+        }
+    )
+    assert isinstance(rain_delay_event, RainDelayStateEvent)
+    assert rain_delay_event.days_remaining == 3
+    assert rain_delay_event.is_active is True
+
+    # 3. Battery level event -> BatteryLevelStateEvent
+    battery_event = stream._parse_event(
+        {
+            "payload": {
+                "data": {
+                    "onU2DeviceStateChangeEvent": {
+                        "deviceUUID": "7b1ad1ef-91df-4e50-9004-269c139c681c",
+                        "stateType": "BATTERY_LEVEL",
+                        "messageReceivedAtEpochMs": 1767225600000,
+                        "deviceHealth": {"batteryLevel": 85},
+                    }
+                }
+            }
+        }
+    )
+    assert isinstance(battery_event, BatteryLevelStateEvent)
+    assert battery_event.battery_level == 85
+
+    # 4. Irrigation queue event (string program, realistic stationState) -> U2DeviceStateEvent
+    queue_event = stream._parse_event(
+        {
+            "payload": {
+                "data": {
+                    "onU2DeviceStateChangeEvent": {
+                        "deviceUUID": "7b1ad1ef-91df-4e50-9004-269c139c681c",
+                        "stateType": "IRRIGATION_QUEUE",
+                        "messageReceivedAtEpochMs": 1767225600000,
+                        "irrigationQueue": {
+                            "pageIndex": 0,
+                            "areMorePages": False,
+                            "numValidRecords": 1,
+                            "stationStatus": [
+                                {
+                                    "station": 2,
+                                    "stationState": "Cycling",
+                                    "program": "A",
+                                    "remainingWateringTime": 300,
+                                }
+                            ],
+                        },
+                    }
+                }
+            }
+        }
+    )
+    assert isinstance(queue_event, U2DeviceStateEvent)
+    assert queue_event.state_type == U2StateType.IRRIGATION_QUEUE
+    assert queue_event.record.irrigation_queue is not None
+    assert queue_event.record.irrigation_queue.station_status is not None
+    assert len(queue_event.record.irrigation_queue.station_status) == 1
+    assert queue_event.record.irrigation_queue.station_status[0].station == 2
+    assert queue_event.record.irrigation_queue.station_status[0].program == "A"
+
+    # 5. Raster test & raster status report events -> U2DeviceStateEvent
+    raster_event = stream._parse_event(
+        {
+            "payload": {
+                "data": {
+                    "onU2DeviceStateChangeEvent": {
+                        "deviceUUID": "7b1ad1ef-91df-4e50-9004-269c139c681c",
+                        "stateType": "RASTER_STATUS_REPORT",
+                        "messageReceivedAtEpochMs": 1767225600000,
+                        "rasterTest": {"isRasterTestActive": True},
+                        "rasterStatusReport": {
+                            "isActive": True,
+                            "progress": 50,
+                            "shortedStations": [False, True],
+                        },
+                    }
+                }
+            }
+        }
+    )
+    assert isinstance(raster_event, U2DeviceStateEvent)
+    assert raster_event.record.raster_test is not None
+    assert raster_event.record.raster_test.is_raster_test_active is True
+    assert raster_event.record.raster_status_report is not None
+    assert raster_event.record.raster_status_report.progress == 50
+    assert raster_event.record.raster_status_report.shorted_stations == [False, True]
+
+
+@pytest.mark.asyncio
+async def test_stream_subscribe_u2_registers_both_subscriptions(
+    aiohttp_client: Any,
+) -> None:
+    """Test subscribe_u2=True sends both legacy and U2 start frames and yields U2 events."""
+    messages_received: list[dict[str, Any]] = []
+
+    async def ws_handler(
+        request: aiohttp.web.Request,
+    ) -> aiohttp.web.WebSocketResponse:
+        ws = aiohttp.web.WebSocketResponse(protocols=["graphql-ws"])
+        await ws.prepare(request)
+        async for msg in ws:
+            if msg.type == aiohttp.WSMsgType.TEXT:
+                data = json.loads(msg.data)
+                messages_received.append(data)
+                if data.get("type") == "connection_init":
+                    await ws.send_json({"type": "connection_ack"})
+                elif data.get("id") == "sub_u2_device_state":
+                    await ws.send_json(
+                        {
+                            "id": "sub_u2_device_state",
+                            "type": "data",
+                            "payload": {
+                                "data": {
+                                    "onU2DeviceStateChangeEvent": {
+                                        "deviceUUID": "7b1ad1ef-91df-4e50-9004-269c139c681c",
+                                        "stateType": "BATTERY_LEVEL",
+                                        "messageReceivedAtEpochMs": 1767225600000,
+                                        "deviceHealth": {"batteryLevel": 92},
+                                    }
+                                }
+                            },
+                        }
+                    )
+        return ws
+
+    app = aiohttp.web.Application()
+    app.router.add_get("/graphql", ws_handler)
+    client = await aiohttp_client(app)
+    ws_url = str(client.make_url("/graphql")).replace("http://", "ws://")
+
+    token_provider = MockTokenProvider("u2_test_token")
+    stream = AsyncRainbirdCloudStream(
+        token_provider,
+        527302,
+        "7b1ad1ef-91df-4e50-9004-269c139c681c",
+        client.session,
+        subscribe_u2=True,
+    )
+
+    with mock.patch("pyrainbird.cloud.stream.WS_ENDPOINT", ws_url):
+        received: list[Any] = []
+        async for event in stream.listen():
+            received.append(event)
+            break
+
+    assert len(received) == 1
+    assert isinstance(received[0], BatteryLevelStateEvent)
+    assert received[0].battery_level == 92
+    start_ids = [m["id"] for m in messages_received if m.get("type") == "start"]
+    assert start_ids == ["sub_device_state", "sub_u2_device_state"]
