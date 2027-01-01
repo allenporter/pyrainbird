@@ -714,3 +714,171 @@ def test_program_zone_timeline_tz_and_in_progress() -> None:
         )
     )
     assert [e.program_id.name for e in mid_zone2] == ["PGM A: Zone 2"]
+
+
+@freeze_time("2026-01-01 00:00:00")
+@pytest.mark.parametrize(
+    ("seasonal_adjust", "expected_z1", "expected_z2", "expected_total"),
+    [
+        pytest.param(
+            None,
+            datetime.timedelta(minutes=30),
+            datetime.timedelta(minutes=40),
+            datetime.timedelta(minutes=70),
+            id="none",
+        ),
+        pytest.param(
+            100,
+            datetime.timedelta(minutes=30),
+            datetime.timedelta(minutes=40),
+            datetime.timedelta(minutes=70),
+            id="100_percent",
+        ),
+        pytest.param(
+            182,
+            datetime.timedelta(minutes=54, seconds=36),
+            datetime.timedelta(minutes=72, seconds=48),
+            datetime.timedelta(minutes=127, seconds=24),
+            id="182_percent",
+        ),
+        pytest.param(
+            40,
+            datetime.timedelta(minutes=12),
+            datetime.timedelta(minutes=16),
+            datetime.timedelta(minutes=28),
+            id="40_percent",
+        ),
+        pytest.param(
+            0xFFFF,
+            datetime.timedelta(minutes=30),
+            datetime.timedelta(minutes=40),
+            datetime.timedelta(minutes=70),
+            id="sentinel_0xffff",
+        ),
+        pytest.param(
+            -1,
+            datetime.timedelta(minutes=30),
+            datetime.timedelta(minutes=40),
+            datetime.timedelta(minutes=70),
+            id="negative_invalid",
+        ),
+    ],
+)
+def test_program_seasonal_adjust(
+    seasonal_adjust: int | None,
+    expected_z1: datetime.timedelta,
+    expected_z2: datetime.timedelta,
+    expected_total: datetime.timedelta,
+) -> None:
+    """Verify seasonal_adjust scales adjusted_durations, duration, timeline, and zone_timeline."""
+    program = Program(
+        program=1,
+        frequency=ProgramFrequency.CUSTOM,
+        starts=[datetime.time(1, 30)],
+        durations=[
+            ZoneDuration(zone=1, duration=datetime.timedelta(minutes=30)),
+            ZoneDuration(zone=2, duration=datetime.timedelta(minutes=40)),
+        ],
+        days_of_week={DayOfWeek.THURSDAY},
+        seasonal_adjust=seasonal_adjust,
+    )
+
+    # Raw programmed durations remain unchanged
+    assert [(d.zone, d.duration) for d in program.durations] == [
+        (1, datetime.timedelta(minutes=30)),
+        (2, datetime.timedelta(minutes=40)),
+    ]
+    assert [(d.zone, d.duration) for d in program.adjusted_durations] == [
+        (1, expected_z1),
+        (2, expected_z2),
+    ]
+    assert program.duration == expected_total
+
+    start_dt = datetime.datetime(2026, 1, 1, 1, 30, 0)
+    prog_events = list(program.timeline.on_date(datetime.date(2026, 1, 1)))
+    assert [(e.program_id.name, e.start, e.end) for e in prog_events] == [
+        ("PGM B", start_dt, start_dt + expected_total),
+    ]
+
+    zone_events = list(program.zone_timeline.on_date(datetime.date(2026, 1, 1)))
+    assert [(e.program_id.name, e.start, e.end) for e in zone_events] == [
+        ("PGM B: Zone 1", start_dt, start_dt + expected_z1),
+        ("PGM B: Zone 2", start_dt + expected_z1, start_dt + expected_z1 + expected_z2),
+    ]
+
+
+@freeze_time("2026-01-01 00:00:00")
+def test_program_seasonal_adjust_zero_suppresses_events() -> None:
+    """Verify 0% seasonal adjust yields zero duration and emits no timeline events."""
+    schedule = Schedule.from_dict(
+        {
+            "controllerInfo": {"rainDelay": 0, "rainSensor": 0},
+            "programInfo": [
+                {
+                    "program": 0,
+                    "frequency": ProgramFrequency.ODD,
+                    "seasonalAdjust": 0,
+                },
+            ],
+            "programStartInfo": [
+                {"program": 0, "startTime": [360, 1440, 1440, 1440]},
+            ],
+            "programDurations": [
+                {"program": 0, "durations": [{"zone": 1, "duration": 20}]},
+            ],
+        }
+    )
+
+    program = schedule.programs[0]
+    assert program.seasonal_adjust == 0
+    assert program.durations == [
+        ZoneDuration(zone=1, duration=datetime.timedelta(minutes=20))
+    ]
+    assert program.adjusted_durations == [
+        ZoneDuration(zone=1, duration=datetime.timedelta(0))
+    ]
+    assert program.duration == datetime.timedelta(0)
+    assert list(program.timeline.on_date(datetime.date(2026, 1, 1))) == []
+    assert list(program.zone_timeline.on_date(datetime.date(2026, 1, 1))) == []
+    assert list(schedule.timeline.on_date(datetime.date(2026, 1, 1))) == []
+
+
+@freeze_time("2026-01-01 00:00:00")
+def test_schedule_from_dict_seasonal_adjust() -> None:
+    """Verify Schedule.from_dict deserializes seasonalAdjust and scales timeline events."""
+    schedule = Schedule.from_dict(
+        {
+            "controllerInfo": {"rainDelay": 0, "rainSensor": 0},
+            "programInfo": [
+                {
+                    "program": 1,
+                    "frequency": ProgramFrequency.ODD,
+                    "seasonalAdjust": 182,
+                },
+            ],
+            "programStartInfo": [
+                {"program": 0, "startTime": [90, 1440, 1440, 1440]},
+            ],
+            "programDurations": [
+                {
+                    "program": 0,
+                    "durations": [
+                        {"zone": 1, "duration": 30},
+                        {"zone": 2, "duration": 40},
+                    ],
+                },
+            ],
+        }
+    )
+
+    program = schedule.programs[0]
+    assert program.seasonal_adjust == 182
+    assert program.duration == datetime.timedelta(minutes=127, seconds=24)
+    events = list(schedule.timeline.on_date(datetime.date(2026, 1, 1)))
+    assert [(e.program_id.name, e.start, e.end) for e in events] == [
+        (
+            "PGM B",
+            datetime.datetime(2026, 1, 1, 1, 30, 0),
+            datetime.datetime(2026, 1, 1, 3, 37, 24),
+        ),
+    ]
