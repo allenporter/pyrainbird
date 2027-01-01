@@ -553,6 +553,6 @@ class CloudConnectionStatus(DataClassDictMixin):
 
 @dataclass
 class CloudConnectionStatusList(DataClassDictMixin):
-    """Response wrapper returned by Satellite/isConnected."""
+    """Response wrapper returned by Satellite/v2/isConnected."""
 
     satellites: list[CloudConnectionStatus] = field(default_factory=list)

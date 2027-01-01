@@ -222,8 +222,9 @@ async def mock_cloud_api(aiohttp_client) -> tuple:
         )
 
     async def is_connected(request):
-        request_history.append(("GET", "isConnected", None))
-        assert request.query.get("satelliteIds") == str(SATELLITE_ID)
+        payload = await request.json()
+        request_history.append(("POST", "v2/isConnected", payload))
+        assert payload == [SATELLITE_ID]
         return web.json_response(
             {"satellites": [{"id": SATELLITE_ID, "isConnected": True}]}
         )
@@ -261,7 +262,7 @@ async def mock_cloud_api(aiohttp_client) -> tuple:
     app.router.add_get(
         "/coreapi/api/ManualOps/GetSatelliteFirmwareVersions", get_firmware_versions
     )
-    app.router.add_get("/coreapi/api/Satellite/isConnected", is_connected)
+    app.router.add_post("/coreapi/api/Satellite/v2/isConnected", is_connected)
     app.router.add_post("/coreapi/api/ManualOps/StartPrograms", start_programs)
 
     client = await aiohttp_client(app)
@@ -437,11 +438,11 @@ async def test_cloud_controller_is_connected(
     """Test is_connected with various response payloads."""
 
     async def is_connected_handler(request):
-        assert request.query.get("satelliteIds") == str(SATELLITE_ID)
+        assert await request.json() == [SATELLITE_ID]
         return web.json_response(response_payload)
 
     app = web.Application()
-    app.router.add_get("/coreapi/api/Satellite/isConnected", is_connected_handler)
+    app.router.add_post("/coreapi/api/Satellite/v2/isConnected", is_connected_handler)
     client_app = await aiohttp_client(app)
 
     monkeypatch.setattr(
