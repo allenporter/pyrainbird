@@ -764,22 +764,25 @@ class AsyncRainbirdCloudClient:
             )
         return CloudFirmwareVersions.from_dict(data)
 
-    async def is_connected(self, satellite_id: int) -> bool:
-        """Return True if the satellite is connected to the cloud servers."""
+    async def get_connection_statuses(
+        self, satellite_ids: list[int]
+    ) -> dict[int, bool]:
+        """Return connectivity status for a batch of satellite IDs."""
         data = await self.request(
-            "GET",
-            "Satellite/isConnected",
-            params={"satelliteIds": satellite_id},
+            "POST",
+            "Satellite/v2/isConnected",
+            json=satellite_ids,
         )
         if not isinstance(data, dict):
-            return False
+            return {}
 
         status_list = CloudConnectionStatusList.from_dict(data)
-        for entry in status_list.satellites:
-            if entry.id == satellite_id:
-                return entry.is_connected
+        return {entry.id: entry.is_connected for entry in status_list.satellites}
 
-        return False
+    async def is_connected(self, satellite_id: int) -> bool:
+        """Return True if the satellite is connected to the cloud servers."""
+        statuses = await self.get_connection_statuses([satellite_id])
+        return statuses.get(satellite_id, False)
 
     async def stop_all_irrigation(self, satellite_id: int) -> None:
         """Send a command to stop all active irrigation on a satellite."""
