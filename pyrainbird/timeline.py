@@ -69,7 +69,7 @@ class ProgramId:
     def name(self) -> str:
         """Name of the program or zone."""
         if self.program is None:
-            return f"Zone {self.zone}" if self.zone is not None else ""
+            return f"Zone {self.zone}" if self.zone is not None else "Unknown"
         name = format_program_name(self.program, numbered=self.numbered)
         if self.zone:
             return f"{name}: Zone {self.zone}"
